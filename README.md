@@ -39,7 +39,9 @@ Six independent classes of problem, each with its own remediation policy.
 ffprobe refuses it, the container has no duration, there's no video or audio stream, the file is
 a stub, or a decode pass over the start, middle and end produces errors. It also catches a file
 that's *shorter than the runtime Sonarr or Radarr expects*, which is how you spot a truncated
-download that decodes perfectly for every byte it does have.
+download that decodes perfectly for every byte it does have. And one whose *header* claims the
+full runtime while the data stops partway: a seek to the end of every file, and a full read of
+any that comes up short, before it is called truncated and fetched again.
 
 **Emby direct play: will it play without cooking the server?**
 An intact MPEG-2 AVI isn't broken. It just gets transcoded on every single play, and a weak

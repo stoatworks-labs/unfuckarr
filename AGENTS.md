@@ -730,6 +730,18 @@ Break any of these and the failure is quiet and expensive.
   `duration_below_expected`, and `duration_truncated_pct` (50%) is what raises the *error*
   `duration_mismatch`. Do not lower the second one to catch "more" — below half its runtime is the
   only shortfall a nominal runtime cannot explain.
+- **A file's duration is what its header says, not what is in it.** A download or copy that dies
+  partway leaves the header whole, so ffprobe reports the full runtime of a file holding a
+  fraction of it, nothing a decoder complains about, and every check passes. Twenty such remuxes
+  sat as `incompatible` for six weeks: each transcode came out short, `_verify_output` rightly
+  refused it, and two attempts wrote the file off when it needed fetching again. `_truncation_check`
+  asks the file instead, at every depth including `quick`. It takes **two measurements and both
+  must agree**: `tail_reach` (a seek to the last 2.5%, cheap, asked of every file, and not proof —
+  a seek lands on a keyframe and some files cannot be seeked) and, only for a file that fails it,
+  `demuxed_duration` (every packet read, the last timestamp kept). `truncated` is an error and an
+  error here deletes the file, so do not make the seek alone enough, and do not swap the read for
+  an ffmpeg stream copy's `out_time`: on a stub under subtitle tracks that never got a packet it
+  is `N/A`. Not asked of disc images.
 - **`ffprobe` reports format *families*.** `format_name` is `"matroska,webm"`, not `"mkv"`.
   `_container_from` reconciles that against the extension.
 - **PGS subtitles cannot be copied into MP4** — it fails the whole job. `_subtitles_to_drop`

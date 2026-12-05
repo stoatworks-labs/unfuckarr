@@ -2563,3 +2563,37 @@ episode-file id and fails (`arr_delete_failed`). Sonarr then believes the episod
 its own rescan, which is exactly what invariant 1 exists to prevent. It takes an outside
 replacement that is itself broken, before a scan has run, so it is rare. The fix would be to look
 up the current id when the stored one is refused.
+
+## 2026-12-05: twenty "incompatible" files that were cut off, and the check that could not see it
+
+Asked why 56 `incompatible` files were not being processed. None was queued; all had been decided:
+35 Dolby Vision with no fallback (flagged by design, `unfixable_action: flag`), Van Helsing's ISO
+(one failed conversion on 11-24, MakeMKV silent for 1800 s, `MAX_CONVERT_ATTEMPTS` 1), and **20
+at `fix_attempts` 2**.
+
+**Those 20 are truncated, not incompatible.** The header claims the full runtime and the data
+stops early: Once Upon a Time S07E16 is 716,800 bytes of a 43-minute remux. Every transcode came
+out short (`transcode_output_bad`, "output is 1890s against a 2592s source", identical on both
+tries, in the 10-22 to 11-17 backups), `_verify_output` refused it, and the brake wrote the file
+off. Integrity never noticed: duration comes from the header, and the live box runs `depth: quick`,
+which returned before any decode. All but three have March 2026 mtimes and sizes that are exact
+multiples of 102,400 bytes, so one interrupted copy or restore is the likely source.
+
+**Fixed:** `integrity._truncation_check`, at every depth. `probe.tail_reach` seeks to the last
+2.5% of every non-disc file; a file whose data does not reach within 5% of its header duration is
+then read end to end by `probe.demuxed_duration`, and only if that agrees is it `truncated`
+(error, so `corrupt`, so `corrupt_action`; not repairable). See the invariant in AGENTS.md. The
+first version of the confirming read used ffmpeg's `out_time`, which is `N/A` on the two Westworld
+stubs; it is ffprobe's packet timestamps now. 8 new tests, 695 pass.
+
+**Trial on the live library** (read-only, throwaway container, media mounted `ro`):
+
+- All 20 flagged, 10% to 100% short.
+- 300 files sampled from `ok`/`hygiene`/`unmeasured` (150 mkv, 150 mp4): 299 cleared by the seek
+  alone, median 0.14 s, p95 0.27 s, one outlier at 98 s. **One flagged, and it is real:** Bar
+  Rescue S09E32, 204,288,000 bytes, 3 min of 42, ffprobe itself says "File ended prematurely".
+  So more of these are sitting in `ok`; at 1 in 300 expect a few dozen across the library, and
+  expect them to turn `corrupt` and be re-searched as scans reach them.
+- The confirming read is disk-bound: up to 5 min for a 9 GB file on the busy array.
+
+**Not deployed.** `unfk` is still on `b8b7695` (1.5.0).

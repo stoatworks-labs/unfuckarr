@@ -434,3 +434,123 @@ def test_concurrent_lookups_in_different_directories_stay_correct(tmp_path):
     t1.start(); t2.start(); t1.join(); t2.join()
     assert results["a"] is True
     assert results["b"] is False
+
+
+# --- a file that stops before its header says it does ----------------------
+#
+# Live, 2026-12-05: twenty remuxes sat as `incompatible` for six weeks. Each
+# had a header claiming the full runtime and data for a fraction of it — one
+# was 716 KB of a 43-minute episode. The transcoder refused every output as
+# short, twice, and gave up; nothing ever said the *source* was cut off,
+# because the duration is read from the header and the library runs at
+# `quick` depth, which never opens the file past it.
+
+def _cut(src, dst, fraction: float):
+    data = src.read_bytes()
+    dst.write_bytes(data[: int(len(data) * fraction)])
+    return dst
+
+
+@needs_ffmpeg
+def test_a_file_cut_off_behind_an_intact_header_is_corrupt(
+        video_factory, settings, tmp_path):
+    settings.integrity.depth = "quick"
+    whole = video_factory("whole.mkv", seconds=60)
+    cut = _cut(whole, tmp_path / "cut.mkv", 0.6)
+    result, info = integrity.check(str(cut), settings.integrity,
+                                   settings.ffprobe_path, settings.ffmpeg_path)
+    assert info.duration > 55, "the header still claims the whole runtime"
+    found = [f for f in result.errors if f.code == "truncated"]
+    assert found, [f.code for f in result.findings]
+    assert result.status == "corrupt"
+    assert 25 < found[0].data["reached"] < 45
+    assert not integrity.looks_repairable(result), \
+        "a remux cannot put back data that is not there"
+
+
+@needs_ffmpeg
+def test_a_stub_under_tracks_that_never_got_a_packet_is_corrupt(
+        video_factory, settings, tmp_path):
+    """The two smallest live files: seconds of data, a dozen subtitle tracks
+    declared in the header and none of them reached. An ffmpeg stream copy
+    of that reports no time at all."""
+    subs = tmp_path / "s.srt"
+    subs.write_text("1\n00:00:50,000 --> 00:00:55,000\nlate\n")
+    whole = video_factory("whole.mkv", seconds=60)
+    import subprocess
+    multi = tmp_path / "multi.mkv"
+    subprocess.run([settings.ffmpeg_path, "-v", "error", "-y", "-i", str(whole),
+                    *sum((["-i", str(subs)] for _ in range(4)), []),
+                    "-map", "0", "-map", "1", "-map", "2", "-map", "3",
+                    "-map", "4", "-c", "copy", "-c:s", "srt", str(multi)],
+                   check=True, capture_output=True)
+    cut = _cut(multi, tmp_path / "stub.mkv", 0.1)
+    result, _ = integrity.check(str(cut), settings.integrity,
+                                settings.ffprobe_path, settings.ffmpeg_path)
+    assert "truncated" in {f.code for f in result.errors}, result.findings
+
+
+@needs_ffmpeg
+def test_a_faststart_mp4_cut_off_is_corrupt(video_factory, settings, tmp_path):
+    """The index is at the front, so ffprobe is perfectly happy with it."""
+    settings.integrity.depth = "quick"
+    whole = video_factory("whole.mp4", seconds=60,
+                          extra=["-movflags", "+faststart"])
+    cut = _cut(whole, tmp_path / "cut.mp4", 0.6)
+    result, _ = integrity.check(str(cut), settings.integrity,
+                                settings.ffprobe_path, settings.ffmpeg_path)
+    assert "truncated" in {f.code for f in result.errors}
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("name", ["whole.mkv", "whole.mp4", "whole.ts", "whole.avi"])
+def test_a_whole_file_is_never_called_truncated(video_factory, settings, name):
+    """Being wrong here deletes a good file. The default GOP in these clips is
+    longer than the tail the cheap probe looks at, so this also covers a
+    probe that comes back short on a file that is all there."""
+    kw = {"vcodec": "mpeg4", "acodec": "mp3"} if name.endswith(".avi") else {}
+    path = video_factory(name, seconds=20, **kw)
+    for depth in ("quick", "sample"):
+        settings.integrity.depth = depth
+        result, _ = integrity.check(str(path), settings.integrity,
+                                    settings.ffprobe_path, settings.ffmpeg_path)
+        assert "truncated" not in {f.code for f in result.findings}, depth
+        assert result.status != "corrupt", (depth, result.findings)
+
+
+@needs_ffmpeg
+def test_a_file_that_reaches_its_end_is_not_read_twice(
+        video_factory, settings, monkeypatch):
+    """The whole-file read is for suspects only: 19,000 files are checked and
+    reading every one end to end is the cost `quick` exists to avoid."""
+    settings.integrity.depth = "quick"
+    path = video_factory("tight.mkv", seconds=60, extra=["-g", "5"])
+    called = []
+    monkeypatch.setattr(integrity, "demuxed_duration",
+                        lambda *a, **k: called.append(1))
+    result, _ = integrity.check(str(path), settings.integrity,
+                                settings.ffprobe_path, settings.ffmpeg_path)
+    assert not called
+    assert result.status == "ok"
+
+
+@needs_ffmpeg
+def test_a_short_probe_alone_condemns_nothing(video_factory, settings, monkeypatch):
+    """Two measurements have to agree. The seek is the cheap one and the one
+    that can be wrong; the read is the one that decides."""
+    path = video_factory("fine.mkv", seconds=20)
+    monkeypatch.setattr(integrity, "tail_reach", lambda *a, **k: 3.0)
+    result, _ = integrity.check(str(path), settings.integrity,
+                                settings.ffprobe_path, settings.ffmpeg_path)
+    assert "truncated" not in {f.code for f in result.findings}
+
+
+@needs_ffmpeg
+def test_a_read_that_cannot_be_measured_condemns_nothing(
+        video_factory, settings, monkeypatch, tmp_path):
+    whole = video_factory("whole.mkv", seconds=60)
+    cut = _cut(whole, tmp_path / "cut.mkv", 0.6)
+    monkeypatch.setattr(integrity, "demuxed_duration", lambda *a, **k: None)
+    result, _ = integrity.check(str(cut), settings.integrity,
+                                settings.ffprobe_path, settings.ffmpeg_path)
+    assert "truncated" not in {f.code for f in result.findings}

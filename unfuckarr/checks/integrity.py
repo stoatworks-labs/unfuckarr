@@ -11,7 +11,7 @@ import os
 from ..config import IntegrityConfig
 from ..disc import is_disc_image
 from ..probe import (DiscUnreadable, MediaInfo, ProbeError, decode_check,
-                     decode_check_full, probe)
+                     decode_check_full, demuxed_duration, probe, tail_reach)
 from . import CheckResult, Finding
 
 # Below this nothing is a real video file — it is a stub, a placeholder, or a
@@ -20,6 +20,13 @@ from . import CheckResult, Finding
 # it properly. A size floor high enough to catch that would also condemn every
 # legitimately short extra in the library.
 TINY_FILE_BYTES = 128 * 1024
+
+# How far short of its own header a file's data has to stop before it is cut
+# off. The twenty live files this was written for stopped between 10% and
+# 99.9% short. Well clear of what a healthy file shows — a trailing GOP, a
+# subtitle track that outlasts the picture by a few seconds — because the
+# finding is an error, and an error on this check deletes the file.
+TRUNCATED_SHORT_PCT = 5.0
 
 
 def check(
@@ -136,11 +143,60 @@ def check(
             ))
 
     # Already failing on structure — a decode pass adds cost, not information.
+    if result.errors:
+        return result, info
+
+    # At every depth, `quick` included: it is the only thing here that asks
+    # whether the data the header describes is actually in the file.
+    _truncation_check(info, ffprobe, result)
     if result.errors or cfg.depth == "quick":
         return result, info
 
     _decode_pass(info.source, cfg, ffmpeg, info, result)
     return result, info
+
+
+def _truncation_check(info: MediaInfo, ffprobe: str,
+                      result: CheckResult) -> None:
+    """Does the file hold as much as its header says it does?
+
+    A download or a copy that dies partway leaves a file whose header is
+    whole and whose data is not. ffprobe reads the runtime from the header,
+    so every other check here sees a normal file. It is not corrupt in any
+    way a decoder complains about, either: what is there plays, and then it
+    ends. Live it surfaced as twenty remuxes the transcoder could not fix —
+    every output came out short, was rightly refused, and after two tries the
+    file was written off as `incompatible` for good, when what it needed was
+    to be fetched again.
+
+    Two measurements, and both have to say so. A seek to the tail is cheap
+    enough to ask of every file and is wrong often enough not to be believed
+    alone. Only a file that fails it is read end to end, and that read is what
+    the finding rests on.
+    """
+    if info.is_disc or info.duration <= 0:
+        # A disc is read through a playlist or a byte range, and what its
+        # duration means is a different argument (see `duration_below_expected`).
+        return
+    limit = info.duration * (1 - TRUNCATED_SHORT_PCT / 100)
+    try:
+        start = float((info.raw.get("format") or {}).get("start_time") or 0)
+    except (TypeError, ValueError):
+        start = 0.0
+    reach = tail_reach(info.path, info.duration, start, ffprobe)
+    if reach is not None and reach >= limit:
+        return
+    reached = demuxed_duration(info.path, start, ffprobe)
+    if reached is None or reached >= limit:
+        return
+    short = (info.duration - reached) / info.duration * 100
+    result.add(Finding(
+        "integrity", "truncated", "error",
+        f"the header says {info.duration / 60:.0f} min but the data stops at "
+        f"{reached / 60:.0f} min ({short:.0f}% short) — the file was cut off, "
+        "and no rewrite can put back what is not there",
+        {"duration": info.duration, "reached": reached, "short_pct": short},
+    ))
 
 
 def _decode_pass(source: str, cfg: IntegrityConfig, ffmpeg: str,
@@ -214,5 +270,5 @@ def looks_repairable(result: CheckResult) -> bool:
     if not codes:
         return False
     hopeless = {"zero_length", "suspiciously_small", "no_video_stream",
-                "duration_mismatch", "too_short", "unreadable"}
+                "duration_mismatch", "too_short", "unreadable", "truncated"}
     return codes.issubset(REPAIRABLE_CODES) and not (codes & hopeless)

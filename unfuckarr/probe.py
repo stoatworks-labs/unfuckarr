@@ -10,6 +10,7 @@ import json
 import os
 import re
 import subprocess
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -467,6 +468,12 @@ def check_faststart(path: str, ffprobe: str = "ffprobe") -> bool | None:
     return moov < mdat
 
 
+# How close to the end `tail_reach` seeks, as a share of the runtime. Half of
+# the shortfall that counts as truncation, so a seek that lands a keyframe
+# early on a file that is all there still comes back inside the tolerance.
+TAIL_PROBE_PCT = 2.5
+
+
 @dataclass
 class DecodeResult:
     errors: int
@@ -529,6 +536,99 @@ def decode_check_full(
         cmd += ["-map", spec]
     cmd += ["-f", "null", "-"]
     return _run_decode(cmd, timeout, on_disc)
+
+
+def tail_reach(path: str | Path, duration: float, start_time: float = 0.0,
+               ffprobe: str = "ffprobe", timeout: int = 300) -> float | None:
+    """How far into the file a seek to just before its end actually lands.
+
+    The duration ffprobe reports is whatever the header says, and a header
+    survives a download that died halfway. This asks the file instead: seek to
+    the last few percent and read a handful of packets. On a file that is all
+    there they carry timestamps from the end of it. On one that was cut off
+    the seek lands on the last data there is, or on nothing.
+
+    Seconds from the start of the file, or None when nothing came back. Cheap —
+    one seek through the index and a few hundred packets — and therefore not
+    proof: a seek can only land on a keyframe, and some files cannot be seeked
+    at all. `demuxed_duration` is the measurement; this decides who needs it.
+    """
+    at = start_time + duration * (1 - TAIL_PROBE_PCT / 100)
+    cmd = [ffprobe, "-v", "error", "-read_intervals", f"{at:.3f}%+#200",
+           "-show_entries", "packet=pts_time,dts_time", "-of", "csv=p=0",
+           str(path)]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except FileNotFoundError as exc:
+        raise ProbeError(f"ffprobe not found at {ffprobe!r}") from exc
+    except subprocess.TimeoutExpired:
+        return None
+    reach: float | None = None
+    for line in (proc.stdout or "").splitlines():
+        for cell in line.split(","):
+            try:
+                t = float(cell)
+            except ValueError:
+                continue
+            if reach is None or t > reach:
+                reach = t
+    return None if reach is None else reach - start_time
+
+
+def demuxed_duration(path: str | Path, start_time: float = 0.0,
+                     ffprobe: str = "ffprobe",
+                     timeout: int = 3600) -> float | None:
+    """Read every packet in the file and report the last timestamp in it.
+
+    Bound by the disk, not the CPU — nothing is decoded — and the one figure
+    for a file's length that does not come from its header. Seconds from the
+    start of the file, or None when it could not be measured (a timeout, or
+    no packet that carried a timestamp), which is not a statement about the
+    file.
+
+    ffprobe's packet list rather than an ffmpeg stream copy and its
+    ``out_time``. On the live stubs — a few seconds of data under a dozen
+    subtitle tracks that never got a packet — ffmpeg finished with
+    ``out_time=N/A``, and the two files with the least in them were the two
+    it could say nothing about.
+    """
+    cmd = [ffprobe, "-v", "error", "-show_entries", "packet=pts_time,dts_time",
+           "-of", "csv=p=0", str(path)]
+    try:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, text=True)
+    except FileNotFoundError as exc:
+        raise ProbeError(f"ffprobe not found at {ffprobe!r}") from exc
+    expired = threading.Event()
+
+    def stop() -> None:
+        expired.set()
+        proc.kill()
+
+    timer = threading.Timer(timeout, stop)
+    timer.start()
+    last: float | None = None
+    try:
+        # Line by line: an hour of film is millions of packets, and the only
+        # thing wanted from them is the largest number.
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            for cell in line.split(","):
+                try:
+                    t = float(cell)
+                except ValueError:
+                    continue
+                if last is None or t > last:
+                    last = t
+        proc.wait()
+    finally:
+        timer.cancel()
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+    if expired.is_set() or last is None:
+        return None
+    return last - start_time
 
 
 def _run_decode(cmd: list[str], timeout: int,
