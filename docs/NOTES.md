@@ -2596,4 +2596,11 @@ stubs; it is ffprobe's packet timestamps now. 8 new tests, 695 pass.
   expect them to turn `corrupt` and be re-searched as scans reach them.
 - The confirming read is disk-bound: up to 5 min for a 9 GB file on the busy array.
 
-**Not deployed.** `unfk` is still on `b8b7695` (1.5.0).
+**Deployed 2026-12-05 07:48.** `unfk` runs **`a718759`** (1.6.0), image `fd62ad97`; the previous
+one is `unfuckarr-makemkv:rollback-2026-12-05-b8b7695`. Backup at
+`/mnt/user/appdata/.unfk-backups/pre-truncated-2026-12-05/` (online `.backup()` as uid 99,
+`integrity_check ok`, 19,379 files, plus `config.json`, inspect and the recreate script). Healthy
+about 25 s after `recreate-unfk.sh`. The recreate interrupted one shrink (Dark Matter S02E04, 53%).
+Verified with `recheck act=false`: Once Upon a Time S07E16 reads `corrupt` / `truncated`, 100%
+short. Nothing else was rechecked or acted on by hand: the other 19, and whatever else is cut off,
+turn `corrupt` and are re-searched as the scheduled scan (next 12-06 06:00 UTC) reaches them.
