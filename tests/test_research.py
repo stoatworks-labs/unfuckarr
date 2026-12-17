@@ -131,6 +131,21 @@ def test_research_asks_the_arr_and_keeps_the_file(settings, row):
     assert os.path.exists(row["path"])
 
 
+def test_a_row_straight_off_sqlite_is_researched(settings, row):
+    """The UI's forced actions hand over the row as SQLite stores it, with the
+    episode ids still a JSON string. Live, 2026-12-17: `int("[")` failed every
+    Sonarr file asked for by hand, and the *arr was never asked."""
+    db.ex("UPDATE files SET arr_episode_ids=? WHERE path=?", ("[33, 34]", row["path"]))
+    raw = dict(db.q1("SELECT * FROM files WHERE path=?", (row["path"],)))
+    assert isinstance(raw["arr_episode_ids"], str)
+    arr = FakeArr()
+    out = _remediator(settings, arr).apply(
+        raw, reencoded(), None,
+        Decision("research", "research requested from the web UI", force=True))
+    assert out["ok"], out
+    assert arr.searched == [(22, [33, 34])]
+
+
 def test_research_records_when_it_asked(settings, row):
     rem = _remediator(settings, FakeArr())
     rem.apply(row, reencoded(), None, Decision("research", "x"))

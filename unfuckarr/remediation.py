@@ -2007,7 +2007,11 @@ class Remediator:
             return {"action": "research", "ok": True, "message": message}
 
         parent = int(file_row["arr_parent_id"])
-        episode_ids = [int(e) for e in (file_row.get("arr_episode_ids") or [])]
+        # `replace.episode_ids`, not the field as it stands: the UI's forced
+        # actions, its re-check and the watch folder hand over the row straight
+        # off SQLite, where the ids are still a JSON string, and `int("[")` failed
+        # every Sonarr file asked for by hand (2026-12-17).
+        episode_ids = replace.episode_ids(file_row)
 
         # Ask the profile first. A search the profile forbids is a query to
         # every indexer that cannot possibly end in a grab, and the *arr says
@@ -2099,7 +2103,7 @@ class Remediator:
         client = self._arr_for(file_row)
         arr_id = file_row.get("arr_id")
         parent = file_row.get("arr_parent_id")
-        episode_ids = file_row.get("arr_episode_ids") or None
+        episode_ids = replace.episode_ids(file_row) or None  # see `_research`
 
         steps: list[str] = []
 
