@@ -2604,3 +2604,28 @@ about 25 s after `recreate-unfk.sh`. The recreate interrupted one shrink (Dark M
 Verified with `recheck act=false`: Once Upon a Time S07E16 reads `corrupt` / `truncated`, 100%
 short. Nothing else was rechecked or acted on by hand: the other 19, and whatever else is cut off,
 turn `corrupt` and are re-searched as the scheduled scan (next 12-06 06:00 UTC) reaches them.
+
+## 2026-12-17: Dolby Vision profile 5 re-searched; forced research fixed for Sonarr files
+
+**The re-search.** All 63 files with an open `dolby_vision_no_fallback` finding were asked for a
+better release: Wake Up Dead Man in Radarr, and 62 episodes in Sonarr as one `EpisodeSearch` per
+series (14). None had been re-searched before. Within minutes Sonarr had grabbed HDR releases for
+The Mandalorian S03E04 and Obi-Wan Kenobi S01E02 (Italian again), and Radarr an iTA-ENG HDR release
+of Wake Up Dead Man, whose default audio needs checking once it lands. A REPACK/PROPER profile 5
+file still needs a hand grab: Sonarr ranks revision above custom format score.
+
+**The bug it turned up.** The UI's forced `research` (`POST /api/files/action`) failed on every
+Sonarr file with `invalid literal for int() with base 10: '['`. `service.force_action`, `recheck`
+and the watch folder hand the remediator the row as SQLite stores it, with `arr_episode_ids` still
+a JSON string, and `_research` did `int(e)` over its characters. `_redownload` would have passed
+the string on. Both use `replace.episode_ids` now, which takes either form (311dea8, one new test,
+696 pass). The 62 episodes went through a one-off script that called `ArrClient.search` with the
+ids decoded and wrote the same `last_research` bookkeeping as `_research`.
+
+**Deployed 2026-12-17 12:10.** `unfk` runs **`311dea8`**, image `3a8bf800`; the previous one is
+`unfuckarr-makemkv:rollback-2026-12-17-a718759`. Backup at
+`/mnt/user/appdata/.unfk-backups/pre-force-research-2026-12-17/` (online `.backup()` as uid 99,
+19,379 files, plus `config.json` and the recreate script). One shrink analysis (The Shards S01E05,
+CRF search) was cancelled through the API before the stop. Verified with a forced `research` on
+Bridgerton S02E01 through the live API: "asked sonarr to look for a better release". Its
+`last_research` was cleared by hand first, because the cooldown answers before the ids are read.
