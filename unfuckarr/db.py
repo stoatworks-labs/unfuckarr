@@ -229,7 +229,8 @@ CREATE TABLE IF NOT EXISTS replacements (
     message       TEXT,
     grabbed       REAL NOT NULL,
     updated       REAL NOT NULL,
-    finished      REAL
+    finished      REAL,
+    missing_since REAL                -- first pass that found it in neither queue nor history verdict
 );
 CREATE INDEX IF NOT EXISTS idx_replacements_key ON replacements(arr_key);
 CREATE INDEX IF NOT EXISTS idx_replacements_state ON replacements(state);
@@ -276,6 +277,7 @@ MIGRATIONS = [
     ("files", "last_research", "REAL"),
     ("files", "research_attempts", "INTEGER DEFAULT 0"),
     ("files", "release", "TEXT"),
+    ("replacements", "missing_since", "REAL"),
 ]
 
 

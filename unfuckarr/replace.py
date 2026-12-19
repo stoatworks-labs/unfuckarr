@@ -108,6 +108,13 @@ EXPIRE_DAYS = 3
 # A grab that is in neither the queue nor the history this soon may simply not
 # have reached the download client yet.
 VANISH_GRACE_SECONDS = 30 * 60
+# And one that is missing from the queue with no verdict in the history is
+# only called vanished once it has stayed missing this long. A single read
+# proves nothing: straight after an *arr restarts, its queue is empty until it
+# has caught up with the download clients. Live, 2026-12-19, one read six
+# minutes after Sonarr's restart closed six open replacements as vanished,
+# three of them finished downloads waiting for their check.
+VANISH_CONFIRM_SECONDS = 30 * 60
 # A manual import takes seconds. One whose download is still in the queue an
 # hour later did not take, and an open row blocks the episode for good.
 IMPORT_GRACE_SECONDS = 60 * 60
@@ -634,6 +641,8 @@ def _step(rec: dict[str, Any], client: ArrClient,
     item = queue.get(rec["download_id"])
     if item is None:
         return _left_queue(rec, client, s, now)
+    if rec.get("missing_since") is not None:
+        _update(rec["id"], missing_since=None)      # it was there after all
 
     if rec["state"] == "importing":
         status = client.command_status(rec["command_id"]) if rec.get("command_id") else {}
@@ -779,6 +788,11 @@ def _left_queue(rec: dict[str, Any], client: ArrClient, s: Settings,
         _finish(rec, "failed", "the download failed")
         return "failed"
     if now - rec["grabbed"] > VANISH_GRACE_SECONDS:
-        _finish(rec, "vanished", "left the queue without being imported")
-        return "vanished"
+        since = rec.get("missing_since")
+        if since is None:
+            _update(rec["id"], missing_since=now)
+            return "waiting"
+        if now - since >= VANISH_CONFIRM_SECONDS:
+            _finish(rec, "vanished", "left the queue without being imported")
+            return "vanished"
     return "waiting"

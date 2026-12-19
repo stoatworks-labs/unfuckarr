@@ -525,8 +525,53 @@ def test_a_grab_that_vanishes_is_given_up_after_a_grace(settings, row):
     db.ex("UPDATE replacements SET grabbed=?",
           (time.time() - replace.VANISH_GRACE_SECONDS - 60,))
     replace.advance(settings, lambda source: arr)
+    # One read is not enough: the first only notes that it is missing.
+    rec = db.q1("SELECT * FROM replacements")
+    assert rec["state"] == "grabbed" and rec["missing_since"] is not None
+    db.ex("UPDATE replacements SET missing_since=?",
+          (time.time() - replace.VANISH_CONFIRM_SECONDS - 60,))
+    replace.advance(settings, lambda source: arr)
     assert db.q1("SELECT state FROM replacements")["state"] == "vanished"
     assert os.path.exists(row["path"]) and _bin_files(settings) == []
+
+
+def test_an_empty_queue_after_an_arr_restart_vanishes_nothing(
+        settings, row, monkeypatch):
+    """Live, 2026-12-19: Sonarr's queue read empty minutes after a restart,
+    and finished downloads waiting for their check were closed as vanished.
+    Missing on one pass and back on the next is not gone."""
+    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    _grabbed(settings, row, arr)
+    db.ex("UPDATE replacements SET grabbed=?",
+          (time.time() - replace.VANISH_GRACE_SECONDS - 60,))
+    arr.queue_records = []                          # just restarted
+    replace.advance(settings, lambda source: arr)
+    assert db.q1("SELECT state FROM replacements")["state"] == "grabbed"
+
+    arr.queue_records = [_queued("downloading", "")]  # caught up
+    replace.advance(settings, lambda source: arr)
+    rec = db.q1("SELECT * FROM replacements")
+    assert rec["state"] == "grabbed" and rec["missing_since"] is None
+
+    # A later absence starts the clock again rather than inheriting the old one.
+    db.ex("UPDATE replacements SET updated=?", (time.time(),))
+    arr.queue_records = []
+    replace.advance(settings, lambda source: arr)
+    rec = db.q1("SELECT * FROM replacements")
+    assert rec["state"] == "grabbed"
+    assert time.time() - rec["missing_since"] < 60
+
+
+def test_a_verdict_in_the_history_needs_no_second_read(settings, row):
+    """Waiting is only for an absence nobody has explained. A failure the
+    *arr recorded is a failure on the first read."""
+    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    _grabbed(settings, row, arr)
+    db.ex("UPDATE replacements SET grabbed=?",
+          (time.time() - replace.VANISH_GRACE_SECONDS - 60,))
+    arr.history["dl-1"] = [{"eventType": "downloadFailed"}]
+    replace.advance(settings, lambda source: arr)
+    assert db.q1("SELECT state FROM replacements")["state"] == "failed"
 
 
 def test_a_stuck_download_expires(settings, row):

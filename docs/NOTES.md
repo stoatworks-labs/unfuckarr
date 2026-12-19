@@ -2660,3 +2660,25 @@ integrity ok, 19,379 files, plus `config.json`, the recreate script and `docker 
 after scan 104 finished; the shrink worker's analysis of The Bear S03E01 was cancelled through
 `POST /api/files/cancel` before the stop and picked up again after the restart. All three services
 report OK from the new code.
+
+## 2026-12-19: six replacements closed as "vanished" by one read of a restarted Sonarr's queue
+
+At 03:11, six minutes after Sonarr was restarted to bring it back onto the tailnet, the replacement
+pass found rows 195–197 and 199–201 in neither Sonarr's queue nor its history verdicts and closed
+all six as "left the queue without being imported". Sonarr had not yet caught up with its download
+clients, so its queue read empty. 199–201 failed in Sonarr later (two marked failed by hand, one
+repair failure), so only their label was wrong. 195–197 were finished downloads still in the queue
+as `importPending`, held for unfuckarr's check that would now never come.
+
+They were reopened by hand at 08:34 (state `grabbed`, fresh held copies 20109–20111), but by then
+**Cleanuparr's QueueCleaner had already removed all three at 07:00 UTC as `FailedImport`** and
+started its own re-search; Sonarr records that as "Manually marked as failed". The next pass
+closed them as `failed`, correctly, and discarded the held copies because the originals were still in
+place. Cleanuparr strikes any download that sits in `importPending`, which is what unfuckarr's held
+downloads look like. Normally unfuckarr checks them within 10 minutes, so this happens only when
+unfuckarr cannot reach the *arr, as here (21 hours).
+
+**The change.** A grab missing from the queue with no import or failure in the history now has
+`missing_since` recorded (new column, migrated) and is called vanished only if it is still missing
+`VANISH_CONFIRM_SECONDS` (30 min) later. Seeing it in the queue again clears the mark. A verdict in
+the history still settles it on the first read. Two new tests and one updated; 702 pass.
