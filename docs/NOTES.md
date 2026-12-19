@@ -2651,3 +2651,12 @@ timeout (`SERVICE_PING_TIMEOUT`) so a service that is down cannot hold the sched
 failure in that check is logged and never stops a scan. An aborted enumeration now names its
 causes: "no library could be enumerated: sonarr: sonarr unreachable: timed out; radarr: …". Four
 new tests in `tests/test_service_health.py`; 700 pass.
+
+**Deployed 2026-12-19 ~06:20.** `unfk` runs **`0614c23`** (label `com.stoatworks.app-revision`,
+verified with `docker exec unfk python -c "import unfuckarr.service as s; print(s.SERVICE_CHECK_INTERVAL)"`
+→ 300.0). Previous image tagged `unfuckarr-makemkv:rollback-2026-12-19-311dea8`. Backup at
+`/mnt/user/appdata/.unfk-backups/pre-service-check-2026-12-19/` (online `.backup()` as uid 99,
+integrity ok, 19,379 files, plus `config.json`, the recreate script and `docker inspect`). Deployed
+after scan 104 finished; the shrink worker's analysis of The Bear S03E01 was cancelled through
+`POST /api/files/cancel` before the stop and picked up again after the restart. All three services
+report OK from the new code.
