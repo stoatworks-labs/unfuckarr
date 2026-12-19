@@ -426,8 +426,13 @@ class Scanner:
                 db.log("enumeration_problem", "warn", detail=p)
             if not rows and problems:
                 # Nothing enumerated and every service errored: acting now
-                # would be acting on stale inventory.
-                state.scan.aborted = "no library could be enumerated"
+                # would be acting on stale inventory. The reasons go in the
+                # message: live, 2026-12-18, two scans read only "no library
+                # could be enumerated" while Sonarr and Radarr had come back
+                # from a restart without their tailnet addresses, and the
+                # cause was in the container log alone.
+                state.scan.aborted = ("no library could be enumerated: "
+                                      + "; ".join(problems))
                 db.log("scan_aborted", "error", detail=state.scan.aborted)
                 return {"aborted": state.scan.aborted}
             sync_inventory(rows)

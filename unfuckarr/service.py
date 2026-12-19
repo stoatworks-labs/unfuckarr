@@ -27,6 +27,13 @@ from .watcher import WatchManager
 
 log = logging.getLogger(__name__)
 
+# How often the scheduler re-checks Sonarr, Radarr and Emby between scans,
+# and how long one check may wait. The check is `system/status`, which answers
+# in milliseconds when a service is up; the short timeout keeps a service that
+# is down from holding the scheduler's 30-second tick for a minute and a half.
+SERVICE_CHECK_INTERVAL = 300.0
+SERVICE_PING_TIMEOUT = 10.0
+
 
 def _size_on_disk(path: str) -> int:
     """Bytes under ``path``, a file or a directory; 0 once it has gone.
@@ -66,6 +73,7 @@ class Service:
         self._shrink_thread: threading.Thread | None = None
         self._intake_thread: threading.Thread | None = None
         self._intake_lock = threading.Lock()
+        self._services_checked = 0.0
 
     # -- lifecycle --------------------------------------------------------
 
@@ -423,6 +431,11 @@ class Service:
         scan thread releases it when it is done, whatever way it ends."""
         def run() -> None:
             try:
+                # The service verdicts the UI shows were otherwise taken at
+                # startup and on a settings save only. Live, 2026-12-18, the
+                # header said Sonarr and Radarr were fine for a day and a half
+                # while every scan aborted because neither could be reached.
+                self._refresh_services_quietly()
                 self.scanner.run(trigger=trigger, paths=paths, discs=discs)
             except Exception:  # noqa: BLE001
                 log.exception("scan crashed")
@@ -493,6 +506,12 @@ class Service:
                     self.housekeeping(s)
                 except Exception:  # noqa: BLE001
                     log.exception("recycle housekeeping failed")
+
+            # Keep the service verdicts current between scans too, so an
+            # outage shows in the header when it happens rather than when the
+            # next scan trips over it.
+            if time.time() - self._services_checked >= SERVICE_CHECK_INTERVAL:
+                self._refresh_services_quietly()
 
             if state.paused or not s.schedule.scan_enabled:
                 state.next_scan_at = None
@@ -682,7 +701,16 @@ class Service:
 
     # -- service health ---------------------------------------------------
 
+    def _refresh_services_quietly(self) -> None:
+        """`refresh_services` for the background callers: a failure in it
+        must not stop a scan or the scheduler."""
+        try:
+            self.refresh_services()
+        except Exception:  # noqa: BLE001
+            log.exception("service check failed")
+
     def refresh_services(self) -> dict[str, Any]:
+        self._services_checked = time.time()
         s = config.get()
         out: dict[str, Any] = {}
         for name, cfg, flavour in (("sonarr", s.sonarr, "sonarr"),
@@ -691,12 +719,12 @@ class Service:
                 out[name] = {"configured": False}
                 continue
             try:
-                out[name] = {"configured": True, **ArrClient(cfg, flavour).ping()}
+                out[name] = {"configured": True, **ArrClient(cfg, flavour, timeout=SERVICE_PING_TIMEOUT).ping()}
             except ArrError as exc:
                 out[name] = {"configured": True, "ok": False, "error": str(exc)}
         if s.emby.enabled and s.emby.url:
             try:
-                out["emby"] = {"configured": True, **EmbyClient(s.emby).ping()}
+                out["emby"] = {"configured": True, **EmbyClient(s.emby, timeout=SERVICE_PING_TIMEOUT).ping()}
             except EmbyError as exc:
                 out["emby"] = {"configured": True, "ok": False, "error": str(exc)}
         else:

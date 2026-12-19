@@ -2629,3 +2629,25 @@ ids decoded and wrote the same `last_research` bookkeeping as `_research`.
 CRF search) was cancelled through the API before the stop. Verified with a forced `research` on
 Bridgerton S02E01 through the live API: "asked sonarr to look for a better release". Its
 `last_research` was cleared by hand first, because the cooldown answers before the ids are read.
+
+## 2026-12-18: scans aborted for a day while the header said every service was fine
+
+**What happened.** Scans 102 (scheduled, 12-18 06:52) and 103 (manual, 14:34) both aborted with
+"no library could be enumerated". The container log alone said why: `sonarr unreachable: timed
+out`, then the same for radarr. About 05:46 sonarr, radarr, prowlarr, sabnzbd, bazarr and autobrr
+had restarted together, and Unraid's Tailscale hook, which installs Tailscale with `apk` at every
+container start, hit a DNS failure (`DNS: transient error`) and printed "Starting container without
+Tailscale!". unfk reaches both *arrs only at their `*.tail745ddc.ts.net` addresses, so even
+`system/status` got a connect timeout. A `docker restart` of the six, with DNS working again,
+brought them back on the tailnet, and scan 104 enumerated 2,914 files to check.
+
+**Why it took a day to notice.** `refresh_services()` ran at startup and on a settings save only,
+so the header kept the verdict from 12-17 12:09 (the last deploy) and showed Sonarr and Radarr as
+OK all through the outage.
+
+**The change.** Every scan now re-checks Sonarr, Radarr and Emby before it starts, and the
+scheduler re-checks them every 5 minutes (`SERVICE_CHECK_INTERVAL`), each check with a 10 s
+timeout (`SERVICE_PING_TIMEOUT`) so a service that is down cannot hold the scheduler's 30 s tick. A
+failure in that check is logged and never stops a scan. An aborted enumeration now names its
+causes: "no library could be enumerated: sonarr: sonarr unreachable: timed out; radarr: …". Four
+new tests in `tests/test_service_health.py`; 700 pass.
