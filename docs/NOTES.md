@@ -2682,3 +2682,11 @@ unfuckarr cannot reach the *arr, as here (21 hours).
 `missing_since` recorded (new column, migrated) and is called vanished only if it is still missing
 `VANISH_CONFIRM_SECONDS` (30 min) later. Seeing it in the queue again clears the mark. A verdict in
 the history still settles it on the first read. Two new tests and one updated; 702 pass.
+
+**Deployed 2026-12-19 ~09:00.** `unfk` runs **`a1046b8`** (label `com.stoatworks.app-revision`;
+`docker exec unfk python -c "import unfuckarr.replace as r; print(r.VANISH_CONFIRM_SECONDS)"` → 1800;
+`replacements.missing_since` present after the startup migration; 2 open replacements). Previous
+image tagged `unfuckarr-makemkv:rollback-2026-12-19-0614c23`. Backup at
+`/mnt/user/appdata/.unfk-backups/pre-vanish-confirm-2026-12-19/` (integrity ok, 19,379 files, 204
+replacements, plus `config.json`, the recreate script and `docker inspect`). The Upstart Crow S02E06
+shrink was cancelled at 28% before the stop and restarted by the worker afterwards.
