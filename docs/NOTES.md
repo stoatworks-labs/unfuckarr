@@ -2737,6 +2737,16 @@ language check); backup `/mnt/user/appdata/.unfk-backups/pre-language-check-2026
 segfault: on the three images left in the library (all UHD, no `AACS` folder) 2.0.0 exits 139 on each,
 and 2.1.0's title lists, `select` choices and two ripped extras match 1.18.4's exactly. Details in
 `docker/makemkv/README.md`. A stale pin fails as a sha256 mismatch, because `/download/` redirects an old
-version to the current file. **Not deployed:** `unfk` still runs the 1.18.4 overlay. The test image on
-lilnasx is `unfuckarr-makemkv:makemkv-2.1.0-test`; the next ordinary `.unfk-build-run.sh` picks 2.1.0 up.
+version to the current file. Deployed later that evening, below.
 No full feature has been converted on 2.1.0, so watch the first one.
+
+**Deployed 2026-12-29 23:25: MakeMKV 2.1.0.** Allan approved it. `unfk` runs **`bbd92d0`** (same `/app` as
+`bb6015a`, 36 files identical), a real `docker/makemkv/Dockerfile` build again, not an overlay. Healthy
+after about 150 s; env, mounts, devices and caps match the old container's; in the live container
+`makemkvcon` reports 2.1.0 and reaches `TCOUNT` on Fast & Furious. Rollback tag
+`unfuckarr-makemkv:rollback-2026-12-29-bb6015a` (1.18.4); backup
+`/mnt/user/appdata/.unfk-backups/pre-makemkv-2.1.0-2026-12-29/` (online `.backup()` as uid 99, integrity
+ok, 20,241 files). The restart interrupted one shrink quality search and nothing else.
+
+`/root/recreate-unfk.sh` no longer exists: the box rebooted at 13:24 that day and `/root` is a RAM disk.
+Use the copy in the newest `.unfk-backups/` folder (its comments still describe 1.18.4).
