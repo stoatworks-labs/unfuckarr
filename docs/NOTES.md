@@ -2719,6 +2719,7 @@ language gap above is real). Rollback tag `unfuckarr-makemkv:rollback-2026-12-29
 tarballs answer 404, so `docker/makemkv/Dockerfile` fails. 2.0.0 segfaults on this library's images and
 2.1.0 is untested. This image is the published `:edge`'s `/app` copied over the rollback image, which works
 only while the dependencies and the base are unchanged. Keep that rollback tag: it holds the last 1.18.4.
+(**Fixed the same evening, below.**)
 
 **The language check, same evening** (invariant 35, `release_language`). Its name half was run over the
 13,534 + 1,475 TV release names the library already holds: what it refuses is dubbed or multi-language, apart
@@ -2730,3 +2731,12 @@ multi-language. Nothing here acts on files already in the library.
 `rollback-2026-12-29-a1046b8`. For American Dad S03E06 it now picks the plain English playWEB release
 where the build before chose `GERMAN.DL`. Rollback tag `rollback-2026-12-29-c8b2fdd` (title check, no
 language check); backup `/mnt/user/appdata/.unfk-backups/pre-language-check-2026-12-29/`.
+
+**MakeMKV 2.1.0, same evening: the real build works again.** `docker/makemkv/Dockerfile` is pinned to
+2.1.0 (hashes from its signed list, signature good, key `2ECF…2697`). 2.1.0 does not have 2.0.0's
+segfault: on the three images left in the library (all UHD, no `AACS` folder) 2.0.0 exits 139 on each,
+and 2.1.0's title lists, `select` choices and two ripped extras match 1.18.4's exactly. Details in
+`docker/makemkv/README.md`. A stale pin fails as a sha256 mismatch, because `/download/` redirects an old
+version to the current file. **Not deployed:** `unfk` still runs the 1.18.4 overlay. The test image on
+lilnasx is `unfuckarr-makemkv:makemkv-2.1.0-test`; the next ordinary `.unfk-build-run.sh` picks 2.1.0 up.
+No full feature has been converted on 2.1.0, so watch the first one.

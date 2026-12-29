@@ -4,30 +4,29 @@ Disc conversion needs a `makemkvcon`. unfuckarr does not ship one and cannot:
 MakeMKV's binary half is not redistributable, so an image containing it must
 not be pushed to a public registry. This directory builds that image locally.
 
-MakeMKV 1.18.4 is built from makemkv.com's own tarballs, in a build stage, and
+MakeMKV 2.1.0 is built from makemkv.com's own tarballs, in a build stage, and
 pinned by version and sha256. The hashes come from the release's PGP-signed
-checksum list (`/download/old/makemkv-sha-1.18.4.txt`, signed by
+checksum list (`/download/makemkv-sha-2.1.0.txt`, signed by
 `2ECF 2330 5F1F C0B3 2001 6733 94E3 083A 1804 2697`, "MakeMKV (signature)"),
 whose signature was checked when they were pinned.
 
-It used to come from the `~heyarje/makemkv-beta` PPA, because www.makemkv.com
-answered Cloudflare 525 for everyone in August 2026. That PPA keeps one version
-per series: on 2026-09-27 it replaced 1.18.4 with 2.0.0 and Launchpad purged
-the old files, so from then until 2026-10-14 this image could not be built at
-all and every deploy was an [overlay](#when-there-is-no-makemkv-to-build-the-overlay).
+**A pin does not last.** The site used to keep superseded tarballs under
+`/download/old/`, but by 2026-12-29 the 1.18.4 ones this image was pinned to
+answered 404 there too (the checksum list is still up), and the build failed.
+It fails as a **checksum mismatch**, because `/download/` redirects a version it
+no longer has to the current release's file. When that happens to 2.1.0, move to the
+[current release](#moving-to-another-makemkv) or build the
+[overlay](#when-there-is-no-makemkv-to-build-the-overlay).
 
 > **Not 2.0.0.** MakeMKV 2.0.0 segfaults — a NULL read inside `makemkvcon`,
 > straight after `AACS directory not present, assuming unencrypted disc` — on
-> any Blu-ray without an `AACS` folder: decrypted images and BDMV folders.
-> Encrypted physical discs still work, which is no help here: 93 of the live
-> library's 95 images have no `AACS` folder and the other two are not UDF at
-> all. Measured on real images in this image and in a bare `ubuntu:24.04`;
-> reported on Windows as well
+> any Blu-ray without an `AACS` folder: decrypted images and BDMV folders,
+> which in October was 93 of the live library's 95 images. Reported on Windows
+> as well
 > ([forum thread](https://forum.makemkv.com/forum/viewtopic.php?p=205783),
-> [flathub/com.makemkv.MakeMKV#123](https://github.com/flathub/com.makemkv.MakeMKV/issues/123)),
-> with no reply from upstream by 2026-10-14. Until a 2.0.x passes
-> `makemkvcon -r info iso:<a real Blu-ray image>` — it must reach `TCOUNT` —
-> stay on 1.18.4.
+> [flathub/com.makemkv.MakeMKV#123](https://github.com/flathub/com.makemkv.MakeMKV/issues/123)).
+> 2.1.0 reads the same kind of image; see
+> [what was checked](#210-against-1184-2026-12-29).
 
 makemkv-bin's installer stops until someone types "yes" to GuinpinSoft's EULA
 (`src/eula_en_linux.txt` in the bin tarball). A build has no one to type it, so
@@ -111,10 +110,14 @@ and expat, and the final stage installs the runtime packages by their noble
 names (`libavcodec60`, `libavutil58`, `libssl3t64`). The build fails if any
 MakeMKV binary or library has an unresolved dependency.
 
-To move to another MakeMKV, set `MAKEMKV_VERSION`, `MAKEMKV_OSS_SHA256` and
+### Moving to another MakeMKV
+
+Set `MAKEMKV_VERSION`, `MAKEMKV_OSS_SHA256` and
 `MAKEMKV_BIN_SHA256` from that release's signed checksum list, after checking
 its signature. A new MakeMKV is a reason to *try* a rebuild, not to deploy one:
 check it opens a real image first (see above).
+
+### When to rebuild
 
 Rebuild when unfuckarr updates — the whole point of the derived image is that
 it tracks the published one rather than forking it. A rebuild is not what
@@ -129,7 +132,7 @@ and the key wrapper:
 
 ```sh
 docker build -f docker/makemkv/Dockerfile.overlay \
-    --build-arg MAKEMKV_IMAGE=unfuckarr-makemkv:rollback-2026-10-12 \
+    --build-arg MAKEMKV_IMAGE=unfuckarr-makemkv:rollback-2026-12-29-a1046b8 \
     -t unfuckarr-makemkv:edge .
 ```
 
@@ -138,6 +141,7 @@ It is exact only while nothing else has moved: `requirements.txt`,
 the image it sits on was built. Anything there needs the real build, which
 means a MakeMKV that works. Keep the image it names — deleting the last local
 image with a working MakeMKV in it leaves nothing to overlay.
+`rollback-2026-12-29-a1046b8` holds 1.18.4, which can no longer be downloaded.
 
 ## What has been checked
 
@@ -203,7 +207,27 @@ differ only in container metadata. The wrapper fetched a key into a
 `settings.conf` with none, and the image's ffmpeg 8 is unaffected by the
 libavcodec60 installed beside it.
 
+### 2.1.0 against 1.18.4 (2026-12-29)
+
+Built on the target and run from throwaway containers, library mounted
+read-only, against the three Blu-ray images then left in it (Fantastic Beasts:
+The Secrets of Dumbledore, Fast & Furious, Dune: Part Two; all UHD, none with an
+`AACS` folder):
+
+- 2.0.0 exits 139 with no `TCOUNT` on all three. 2.1.0 lists 6, 4 and 13
+  titles, and every `TCOUNT`, `CINFO`, `TINFO` and `SINFO` line is identical to
+  1.18.4's.
+- unfuckarr's `titles` and `select` chose the same feature and the same extras
+  from both, on all three.
+- `rip` of a short extra from two of them gave identical sha256 on every
+  stream; the files differ by four bytes of container metadata.
+- From a `settings.conf` with no key, the wrapper fetched one and 2.1.0
+  accepted it.
+
 ## What has not
+
+**2.1.0 has not run a full conversion.** The rips above were of 158 s and 135 s
+extras; no feature, and no non-UHD Blu-ray or DVD image, has been through it.
 
 **No seamless-branching disc has been tested.** Every feature measured so far
 is a single segment, which the old largest-`.m2ts` heuristic would also have
@@ -215,9 +239,6 @@ disc above the old selection wrote 31.6 GB of extras from nested playlists (a
 plus extras 13 GB larger than the image. `select` now keeps an extra only for
 what it adds; replayed against that disc's real output it keeps 14 extras,
 about 13 GB by MakeMKV's estimate — an estimate until a conversion writes them.
-
-**Nothing from MakeMKV 2.0 has been parsed**, because it has never got as far
-as printing a title.
 
 ## Do not push this image
 

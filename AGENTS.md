@@ -1333,20 +1333,20 @@ container's own ffmpeg:
   is a 3–4 second title card. One deliberate loss: a 77-second piece reached
   only through a play-all (Rebirth's title 2) goes when the play-all does,
   because on its own it is under the 90-second floor.
-- **MakeMKV 2.0.0 cannot open a Blu-ray image, so the image is not on it.**
-  Measured 2026-10-13 on the deployment target: the PPA's `2.0.0-1~noble`
-  builds cleanly and answers `info disc:9999` in exactly 1.18.4's shape, then
-  segfaults (exit 139, a NULL read inside `makemkvcon`) on `info iso:` against
-  two library Blu-rays — in this image and in a bare `ubuntu:24.04` — straight
-  after `AACS directory not present`, where 1.18.4 with the same key lists
-  them in seconds. So **no CINFO/TINFO from 2.0 has ever been seen**, and the
-  attribute ids `makemkv.py` reads are verified on 1.18.4 only. The PPA no
-  longer has 1.18.4 for noble at all, which is why
-  `docker/makemkv/Dockerfile.overlay` exists, and why since 2026-10-14 the
-  image builds 1.18.4 from makemkv.com's tarballs, pinned to the hashes in
-  its signed checksum list. The crash is upstream's, on any Blu-ray without an
+- **MakeMKV 2.0.0 cannot open a Blu-ray image; 2.1.0 can, and is what the image builds.**
+  Measured 2026-10-13 on the deployment target: 2.0.0 builds cleanly and answers
+  `info disc:9999` in exactly 1.18.4's shape, then segfaults (exit 139, a NULL read inside
+  `makemkvcon`) on `info iso:`, straight after `AACS directory not present`. So the version
+  probe proves nothing about a new release: only `TCOUNT` on a real image does. On 2026-12-29
+  makemkv.com dropped the 1.18.4 tarballs the image was pinned to (its `/download/` then
+  *redirects* the old name to the current file, so a stale pin fails as a checksum mismatch),
+  and 2.1.0 was tested against the three images left in the library, none with an `AACS`
+  folder: 2.0.0 still crashed on all three, and 2.1.0's `CINFO`/`TINFO`/`SINFO` lines,
+  `select`'s choices and two ripped extras' stream hashes were all identical to 1.18.4's.
+  **Not run on 2.1.0:** a full feature, a non-UHD Blu-ray, a DVD, a disc with branching.
+  `Dockerfile.overlay` is for when no version will build. The 2.0.0 crash was upstream's, on any Blu-ray without an
   `AACS` folder — 93 of the live box's 95 images, the other two not UDF — and
-  is reported on Windows too. What *was* run the same day, on
+  is reported on Windows too. What *was* run on 2026-10-13, on
   1.18.4 with this code, from a copy of the live box's keyless
   `settings.conf`: the full `check_file` → `decide` → `apply` on a 94.5 GB
   UHD image (Jurassic World Rebirth) — key fetched, 77 titles, 8020 s /

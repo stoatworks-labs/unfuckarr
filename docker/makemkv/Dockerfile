@@ -29,29 +29,33 @@ ARG BASE_IMAGE=ghcr.io/stoatworks-labs/unfuckarr:edge
 ARG BUILD_IMAGE=ubuntu:24.04
 
 # MakeMKV is built from makemkv.com's own tarballs, pinned by version and
-# sha256. It used to come from the ~heyarje/makemkv-beta PPA, because
-# www.makemkv.com answered Cloudflare 525 to everyone in August 2026. That PPA
-# keeps one version per series: on 2026-09-27 it replaced 1.18.4 with 2.0.0,
-# and Launchpad purged the 1.18.4 files. MakeMKV 2.0.0 segfaults — a NULL read
-# inside makemkvcon, straight after "AACS directory not present" — on any
-# Blu-ray without an AACS folder, which is every decrypted image and so every
-# disc in a library like this one: 93 of the live box's 95 images, the other
-# two not UDF at all. Same on Windows, no fix and no reply from upstream
-# (forum.makemkv.com, "Version 2.0.0 won't open the disk structure";
-# github.com/flathub/com.makemkv.MakeMKV/issues/123). An image built on 2.0.0
-# converts nothing.
+# sha256. (Until 2026-10-14 it came from the ~heyarje/makemkv-beta PPA, which
+# keeps one version per series and dropped the one that worked.)
 #
-# makemkv.com keeps every superseded release under /download/old/ and
-# publishes a PGP-signed list of checksums per release
-# (makemkv-sha-<version>.txt, signed by 2ECF 2330 5F1F C0B3 2001 6733 94E3
-# 083A 1804 2697, "MakeMKV (signature)"). The hashes below are from 1.18.4's,
-# its signature checked on 2026-10-14. Moving to another version: check that
+# Never 2.0.0. It segfaults — a NULL read inside makemkvcon, straight after
+# "AACS directory not present" — on any Blu-ray without an AACS folder, which
+# is every decrypted image and so nearly every disc in a library like this one.
+# 2.1.0 does not: checked 2026-12-29 on three real UHD images with no AACS
+# folder, where 2.0.0 still crashed on all three and 2.1.0 gave exactly what
+# 1.18.4 gives.
+#
+# A pin does not last. makemkv.com used to keep superseded tarballs under
+# /download/old/, but by 2026-12-29 the 1.18.4 ones were gone from there too,
+# and this file stopped building. The sign of it is "FAILED" from sha256sum,
+# not a 404: /download/ redirects a version it no longer has to the current one,
+# so 2.1.0 arrives under the old name. Then either move to the current release
+# or use Dockerfile.overlay on a local image that works.
+#
+# Moving to another version: makemkv.com publishes a PGP-signed list of
+# checksums per release (makemkv-sha-<version>.txt, signed by 2ECF 2330 5F1F
+# C0B3 2001 6733 94E3 083A 1804 2697, "MakeMKV (signature)"). Check that
 # file's signature, take its two hashes, and before deploying make sure the new
-# makemkvcon reaches TCOUNT on `info iso:<a real Blu-ray image>`.
+# makemkvcon reaches TCOUNT on `info iso:<a real Blu-ray image>`. The hashes
+# below are from 2.1.0's, its signature checked on 2026-12-29.
 FROM ${BUILD_IMAGE} AS makemkv
-ARG MAKEMKV_VERSION=1.18.4
-ARG MAKEMKV_OSS_SHA256=8590063648d42ec2a958b74573d7022f0f4c334e4e4fe7dd53b70c6e748ba453
-ARG MAKEMKV_BIN_SHA256=cee56de0baa5531abed16bd862742d308d772b4ab4dae16ee865bf74f04a1608
+ARG MAKEMKV_VERSION=2.1.0
+ARG MAKEMKV_OSS_SHA256=352123e47030b2445817900f4553940935e973490831e5bae10dc724903f3161
+ARG MAKEMKV_BIN_SHA256=4f8b9d23bca6721193faf65be88acfa02513a7a683cb4deaf87cf17170c51b79
 # makemkv-bin's installer stops until someone types "yes" to GuinpinSoft's
 # EULA (src/eula_en_linux.txt in the bin tarball). A build has no one to type
 # it, so whoever builds the image says so here — the build does not say it for
@@ -69,8 +73,8 @@ RUN set -eux; \
         ca-certificates curl build-essential pkg-config \
         libssl-dev libexpat1-dev zlib1g-dev libavcodec-dev libavutil-dev; \
     cd /tmp; \
-    # The current release lives in /download/, superseded ones in /old/; the
-    # checksum, not the folder, says it is the right file.
+    # The current release lives in /download/, superseded ones (while they are
+    # kept) in /old/; the checksum, not the folder, says it is the right file.
     for part in oss bin; do \
       f="makemkv-${part}-${MAKEMKV_VERSION}.tar.gz"; \
       curl -fsSLO "https://www.makemkv.com/download/old/${f}" \
@@ -92,7 +96,7 @@ RUN set -eux; \
     make install DESTDIR=/out PREFIX=/usr
 
 FROM ${BASE_IMAGE}
-ARG MAKEMKV_VERSION=1.18.4
+ARG MAKEMKV_VERSION=2.1.0
 
 USER root
 

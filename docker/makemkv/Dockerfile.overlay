@@ -6,7 +6,7 @@
 # replaces only what unfuckarr ships on top of it:
 #
 #   docker build -f docker/makemkv/Dockerfile.overlay \
-#       --build-arg MAKEMKV_IMAGE=unfuckarr-makemkv:rollback-2026-10-12 \
+#       --build-arg MAKEMKV_IMAGE=unfuckarr-makemkv:rollback-2026-12-29-a1046b8 \
 #       -t unfuckarr-makemkv:edge .
 #
 # Exact only while the rest of the image has not moved underneath: no change to
@@ -17,7 +17,7 @@
 #
 # Same rule as the real one: contains MakeMKV, never push it.
 
-ARG MAKEMKV_IMAGE=unfuckarr-makemkv:rollback-2026-10-12
+ARG MAKEMKV_IMAGE=unfuckarr-makemkv:rollback-2026-12-29-a1046b8
 FROM ${MAKEMKV_IMAGE}
 ARG MAKEMKV_IMAGE
 
