@@ -201,6 +201,8 @@ class FakeArr:
         self.searches = 0
         self.episode_list = [{"id": 67220, "title": "Clare Balding"},
                              {"id": 67221, "title": "Jo Brand"}]
+        self.series = {"title": "Have I Got News for You",
+                       "originalLanguage": {"id": 1, "name": "English"}}
         self.grab_error = grab_error
         self.grabbed: list[tuple[str, int]] = []
         self.deleted: list[int] = []
@@ -211,6 +213,9 @@ class FakeArr:
         self.candidates: list[dict] = []
         self.command: dict = {"status": "started"}
         self.cfg = type("Cfg", (), {"path_mappings": []})()
+
+    def entry(self, entity_id):
+        return self.series
 
     def episodes(self, series_id):
         return self.episode_list
@@ -854,3 +859,47 @@ def test_unreadable_titles_grab_nothing(settings, row):
     out = _remediator(settings, arr).apply(
         row, reencoded(), None, Decision("replace", "x"))
     assert not out["ok"] and arr.grabbed == []
+
+
+def _langs(*names):
+    return [{"id": i, "name": n} for i, n in enumerate(names)]
+
+
+def test_a_foreign_or_dual_audio_release_is_not_grabbed(settings, row):
+    german = release("HIGNFY.S49E07.Jo.Brand.GERMAN.DL.1080p.WEB.h264", 1.2)
+    # Nothing in the name; the indexer knows.
+    czech = release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264-ANY", 1.1)
+    czech["languages"] = _langs("Czech", "English")
+    english = release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264-NTb", 1.4)
+    english["languages"] = _langs("English")
+    arr = FakeArr([german, czech, english])
+    out = _remediator(settings, arr).apply(
+        row, reencoded(), None, Decision("replace", "x"))
+    assert out["ok"], out
+    assert [g[0] for g in arr.grabbed] == ["HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264-NTb"]
+    # Kept for `judge` to ask the same of the file.
+    assert db.q1("SELECT language FROM replacements")["language"] == "English"
+
+
+def test_an_unreadable_original_language_grabs_nothing(settings, row):
+    from unfuckarr.clients.arr import ArrError
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
+
+    def down(entity_id):
+        raise ArrError("sonarr is down")
+    arr.entry = down
+    out = _remediator(settings, arr).apply(
+        row, reencoded(), None, Decision("replace", "x"))
+    assert not out["ok"] and arr.grabbed == [] and arr.searches == 0
+
+
+def test_judge_refuses_a_file_that_opens_in_another_language(settings, monkeypatch):
+    info = media(1_200_000_000, 2520.0, 1920, 1080, "h264")
+    info.streams[1].language = "cze"
+    info.streams.append(Stream(index=2, codec_type="audio", codec_name="aac",
+                               channels=2, language="eng"))
+    _fake_check(monkeypatch, info)
+    ok, why, _ = replace.judge("/dl/ep.mkv", {**REC, "language": "English"}, settings)
+    assert not ok and "tagged cze" in why
+    # A row from before the column was added is judged as it always was.
+    assert replace.judge("/dl/ep.mkv", REC, settings)[0]

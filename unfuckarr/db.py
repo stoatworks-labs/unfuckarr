@@ -230,6 +230,7 @@ CREATE TABLE IF NOT EXISTS replacements (
     grabbed       REAL NOT NULL,
     updated       REAL NOT NULL,
     finished      REAL,
+    language      TEXT,               -- the programme's original language
     missing_since REAL                -- first pass that found it in neither queue nor history verdict
 );
 CREATE INDEX IF NOT EXISTS idx_replacements_key ON replacements(arr_key);
@@ -278,6 +279,7 @@ MIGRATIONS = [
     ("files", "research_attempts", "INTEGER DEFAULT 0"),
     ("files", "release", "TEXT"),
     ("replacements", "missing_since", "REAL"),
+    ("replacements", "language", "TEXT"),
 ]
 
 

@@ -2707,7 +2707,7 @@ releases never carry) and alternative titles ("Bar Mitzvah Hustle").
 
 Seen the same day and **not** changed: a file shrunk to under 1 Mbps at VMAF 92 is flagged
 `very_low_bitrate` and replaced again; `choose` does not look at language, and OldT releases put
-Czech audio first with nothing in the name.
+Czech audio first with nothing in the name (**language fixed the same day, below**).
 
 **Deployed 2026-12-29 ~18:35.** `unfk` runs **`c8b2fdd`** (label `com.stoatworks.app-revision`).
 Checked on live releases for American Dad S03E06 "Iced, Iced Babies": the old rule chose
@@ -2719,3 +2719,9 @@ language gap above is real). Rollback tag `unfuckarr-makemkv:rollback-2026-12-29
 tarballs answer 404, so `docker/makemkv/Dockerfile` fails. 2.0.0 segfaults on this library's images and
 2.1.0 is untested. This image is the published `:edge`'s `/app` copied over the rollback image, which works
 only while the dependencies and the base are unchanged. Keep that rollback tag: it holds the last 1.18.4.
+
+**The language check, same evening** (invariant 35, `release_language`). Its name half was run over the
+13,534 + 1,475 TV release names the library already holds: what it refuses is dubbed or multi-language, apart
+from episode titles with a language in them, which `start` passes in to be left out. That count
+is worth knowing by itself: about 1,480 TV files came from releases named as foreign or
+multi-language. Nothing here acts on files already in the library.

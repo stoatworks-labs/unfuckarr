@@ -354,6 +354,11 @@ class ArrClient:
                   else {"episodeId": (episode_ids or [entity_id])[0]})
         return self._request("GET", "release", timeout=180.0, params=params) or []
 
+    def entry(self, entity_id: int) -> dict[str, Any]:
+        """The series or film itself: title, original language, profile."""
+        entity = "movie" if self.flavour == "radarr" else "series"
+        return self._request("GET", f"{entity}/{entity_id}") or {}
+
     def episodes(self, series_id: int) -> list[dict[str, Any]]:
         """Every episode of a series, specials included."""
         return self._request("GET", "episode", params={"seriesId": series_id}) or []

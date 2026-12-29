@@ -617,6 +617,22 @@ Break any of these and the failure is quiet and expensive.
 
     It covers `replace` only. `research` and `redownload` leave the choice to the *arr.
 
+35. **A replacement release is in the programme's original language, and only that.** Emby opens a
+    file on its first audio track (`compat.audio_leads`), and a dual-audio release puts its own
+    language there: German for `GERMAN.DL`, Czech for OldT, whose names do not say so. Allan
+    asked for both kinds to be refused, 2026-12-29. `release_language` asks three
+    witnesses and any one can refuse, because none is reliable alone:
+    - the *arr's `languages`, **merged over every indexer listing the same release**: one
+      American Dad `MULTI` release was nine languages on one and plain English on another;
+    - the release name, after taking out the film, series and episode titles ("The Italian Bob",
+      "Russian Doll"). `NORDiC` is deliberately not a marker: it is mostly English audio
+      with Scandinavian subtitles;
+    - in `judge`, the tags of the tracks the file may open on, against
+      `replacements.language`. Extra languages behind the right one pass there: it plays right.
+
+    "Original" is the *arr's `originalLanguage`, not English: a Japanese film is replaced by a
+    Japanese release. If it cannot be read, nothing is grabbed. `replace` only, as above.
+
 ## Traps found the hard way
 
 - **The recycle bin's size is what is on disk, not `SUM(size)` from the table.** The two disagree,
@@ -1380,6 +1396,9 @@ unfuckarr/
                      MakeMKV: robot-output parsing, title selection, the rip
   intake.py          The download queue: imports the *arr will not make, and
                      the evidence that tells a bad release from a good one
+  replace.py         Replacing a heavily re-encoded file with a better release
+  episode_titles.py  Does a release name the episode it would replace?
+  release_language.py  Is it in the original language, and only that?
   recycle.py         Recycle bin + retention
   remediation.py     decide() and Remediator
   scanner.py         Enumeration, check_file, the scan loop, the brakes

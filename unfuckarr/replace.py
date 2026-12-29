@@ -50,7 +50,7 @@ import time
 from collections import Counter
 from typing import Any, Callable
 
-from . import db, episode_titles, intake, recycle
+from . import db, episode_titles, intake, recycle, release_language
 from .checks import colour as colour_checks
 from .clients.arr import ArrClient, ArrError
 from .config import Settings
@@ -210,6 +210,7 @@ def choose(releases: list[dict[str, Any]], current: dict[str, Any], *,
            tried: set[str] | None = None,
            colour: bool = False,
            titles: tuple[list[str], list[str]] | None = None,
+           language: tuple[str, list[str]] | None = None,
            ) -> tuple[dict[str, Any] | None, Counter]:
     """The release to grab, or None — and why each of the others was not.
 
@@ -234,9 +235,16 @@ def choose(releases: list[dict[str, Any]], current: dict[str, Any], *,
     calls the rest of the series. A release has to name the first and not the
     second (invariant 34): its number alone may follow another numbering.
     `start` always passes it for a Sonarr file.
+
+    ``language`` is the programme's original language and the titles that are
+    not to be read as naming one. A release in any other, or in more than one,
+    is refused (invariant 35). `start` always passes it.
     """
     tried = tried or set()
     skipped: Counter = Counter()
+    # Over all of them, refused ones too: one indexer's entry for a release
+    # can own up to what another's leaves out.
+    listed_as = release_language.listed(releases)
     good: list[tuple[tuple, dict[str, Any], float]] = []
     duration = current["duration"]
     for r in releases:
@@ -269,6 +277,11 @@ def choose(releases: list[dict[str, Any]], current: dict[str, Any], *,
                 if wrong is not None:
                     skipped[wrong] += 1
                     continue
+        if language is not None:
+            wrong = release_language.mismatch(title, listed_as, *language)
+            if wrong is not None:
+                skipped[wrong] += 1
+                continue
         quality = ((r.get("quality") or {}).get("quality") or {})
         resolution = int(quality.get("resolution") or 0)
         if not resolution:
@@ -426,6 +439,12 @@ def start(row: dict[str, Any], info: MediaInfo | None, client: ArrClient,
     parent = int(row["arr_parent_id"])
     eps = episode_ids(row)
     sonarr = row.get("source") == "sonarr"
+    try:
+        entry = client.entry(parent)
+    except ArrError as exc:
+        db.log("arr_search_failed", "error", path, str(exc))
+        return {"ok": False, "message": f"could not read its original language: {exc}"}
+    want = release_language.original(entry)
     titles = None
     if sonarr:
         try:
@@ -459,7 +478,9 @@ def start(row: dict[str, Any], info: MediaInfo | None, client: ArrClient,
 
     choice, skipped = choose(releases, current, episode_count=max(1, len(eps)),
                              sonarr=sonarr, tried=_tried(key), colour=colour,
-                             titles=titles)
+                             titles=titles,
+                             language=(want, [entry.get("title") or "",
+                                              *(titles[0] if titles else [])]))
     if choice is None:
         message = (f"none of {len(releases)} releases is clearly better than "
                    f"{current['mbps']:.2f} Mbps {current['codec']} at "
@@ -496,14 +517,14 @@ def start(row: dict[str, Any], info: MediaInfo | None, client: ArrClient,
 
     db.ex("INSERT INTO replacements (arr_key, path, source, arr_parent_id, "
           "arr_episode_ids, title, guid, indexer, protocol, size, download_id, "
-          "held_copy, old_mbps, old_duration, old_tier, est_mbps, state, "
+          "held_copy, old_mbps, old_duration, old_tier, est_mbps, language, state, "
           "message, grabbed, updated) "
-          "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+          "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
           (key, path, row.get("source"), parent, json.dumps(eps) if eps else None,
            choice.get("title"), choice.get("guid"), choice.get("indexer"),
            choice.get("protocol"), choice.get("size"), download_id, held,
            None if colour else current["equiv"], current["duration"],
-           current["tier"], choice["_est_equiv"], "grabbed",
+           current["tier"], choice["_est_equiv"], want, "grabbed",
            "waiting for the download", now, now))
     db.bump("replacements_grabbed")
     message = (f"grabbed {choice.get('title')} — about "
@@ -564,6 +585,13 @@ def judge(local_path: str, rec: dict[str, Any],
                else "it is 8-bit full-range HEVC at 2160p with no colour tags")
         return False, (f"its colour is baked in from Dolby Vision profile 5 — "
                        f"{why}"), {}
+    if rec.get("language"):
+        # The name and the indexers have been asked already; this is for the
+        # releases that own up to nothing (invariant 35).
+        other = release_language.opens_in_another(info.audio, rec["language"])
+        if other:
+            return False, (f"it opens on an audio track tagged {other}, not "
+                           f"{rec['language']}"), {}
     m = measure(info) or {}
     if rec.get("old_duration") and m.get("duration"):
         ratio = m["duration"] / rec["old_duration"]
