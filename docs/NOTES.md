@@ -2708,3 +2708,14 @@ releases never carry) and alternative titles ("Bar Mitzvah Hustle").
 Seen the same day and **not** changed: a file shrunk to under 1 Mbps at VMAF 92 is flagged
 `very_low_bitrate` and replaced again; `choose` does not look at language, and OldT releases put
 Czech audio first with nothing in the name.
+
+**Deployed 2026-12-29 ~18:35.** `unfk` runs **`c8b2fdd`** (label `com.stoatworks.app-revision`).
+Checked on live releases for American Dad S03E06 "Iced, Iced Babies": the old rule chose
+`S02E06-Stan.of.Arabia.2`, the new one a release of the right episode (a German dual-audio one: the
+language gap above is real). Rollback tag `unfuckarr-makemkv:rollback-2026-12-29-a1046b8`; backup in
+`/mnt/user/appdata/.unfk-backups/pre-episode-title-2026-12-29/`.
+
+**The MakeMKV layer no longer builds.** makemkv.com now offers 2.1.0 and both URLs for the 1.18.4
+tarballs answer 404, so `docker/makemkv/Dockerfile` fails. 2.0.0 segfaults on this library's images and
+2.1.0 is untested. This image is the published `:edge`'s `/app` copied over the rollback image, which works
+only while the dependencies and the base are unchanged. Keep that rollback tag: it holds the last 1.18.4.
