@@ -198,6 +198,9 @@ class FakeArr:
 
     def __init__(self, releases=None, grab_error=None):
         self._releases = releases or []
+        self.searches = 0
+        self.episode_list = [{"id": 67220, "title": "Clare Balding"},
+                             {"id": 67221, "title": "Jo Brand"}]
         self.grab_error = grab_error
         self.grabbed: list[tuple[str, int]] = []
         self.deleted: list[int] = []
@@ -209,7 +212,11 @@ class FakeArr:
         self.command: dict = {"status": "started"}
         self.cfg = type("Cfg", (), {"path_mappings": []})()
 
+    def episodes(self, series_id):
+        return self.episode_list
+
     def releases(self, entity_id, episode_ids=None):
+        self.searches += 1
         return self._releases
 
     def grab(self, guid, indexer_id):
@@ -281,11 +288,11 @@ def _bin_files(settings):
 
 
 def test_a_grab_keeps_the_file_and_a_copy_of_it(settings, row):
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
     out = _remediator(settings, arr).apply(
         row, reencoded(), None, Decision("replace", "x"))
     assert out["ok"], out
-    assert arr.grabbed == [("HIGNFY.S49E07.1080p.WEB.h264", 4)]
+    assert arr.grabbed == [("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 4)]
     # The two things that make this safe.
     assert os.path.exists(row["path"])
     assert arr.deleted == []
@@ -311,7 +318,7 @@ def test_nothing_better_grabs_nothing_and_keeps_no_copy(settings, row):
 
 
 def test_a_failed_grab_takes_its_copy_away(settings, row):
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)],
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)],
                   grab_error="indexer said no")
     out = _remediator(settings, arr).apply(
         row, reencoded(), None, Decision("replace", "x"))
@@ -324,15 +331,15 @@ def test_a_failed_grab_takes_its_copy_away(settings, row):
 def test_no_grab_without_a_recycle_bin(settings, row):
     """The *arr may import by itself and remove the original at once."""
     settings.policy.recycle_bin_days = 0
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
     out = _remediator(settings, arr).apply(
         row, reencoded(), None, Decision("replace", "x"))
     assert arr.grabbed == [] and "recycle bin is off" in out["message"]
 
 
 def test_one_replacement_at_a_time(settings, row):
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2),
-                   release("HIGNFY.S49E07.1080p.WEB.x264-OTHER", 1.5)])
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2),
+                   release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.x264-OTHER", 1.5)])
     rem = _remediator(settings, arr)
     rem.apply(row, reencoded(), None, Decision("replace", "x"))
     row["last_research"] = None    # cooldown aside, an open grab still blocks
@@ -375,12 +382,12 @@ def _grabbed(settings, row, arr):
 
 
 # Where the download landed, as the queue reports it.
-DL = "/downloads/HIGNFY.S49E07.1080p.WEB.h264"
+DL = "/downloads/HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264"
 
 
 def _queued(state: str = "importBlocked", message: str =
             "Not an upgrade for existing episode file(s)", output: str = DL):
-    return {"id": 5, "downloadId": "dl-1", "title": "HIGNFY.S49E07.1080p.WEB.h264",
+    return {"id": 5, "downloadId": "dl-1", "title": "HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264",
             "outputPath": output,
             "trackedDownloadState": state, "trackedDownloadStatus": "warning",
             "status": "completed", "seriesId": 1014, "episodeId": 67221,
@@ -405,7 +412,7 @@ def _judge(monkeypatch, verdict: bool, why: str = "better in every way measured"
 
 def test_a_held_download_that_passes_is_imported_and_the_copy_goes(
         settings, row, monkeypatch, tmp_path):
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
     _grabbed(settings, row, arr)
     arr.queue_records = [_queued()]
     arr.candidates = [_candidate(f"{DL}/ep.mkv")]
@@ -431,7 +438,7 @@ def test_a_held_download_that_passes_is_imported_and_the_copy_goes(
 
 def test_a_held_download_that_fails_is_thrown_back_and_nothing_changes(
         settings, row, monkeypatch, tmp_path):
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
     _grabbed(settings, row, arr)
     arr.queue_records = [_queued()]
     arr.candidates = [_candidate(f"{DL}/ep.mkv")]
@@ -452,7 +459,7 @@ def test_a_held_download_that_fails_is_thrown_back_and_nothing_changes(
 
 
 def test_a_sample_alone_is_not_the_episode(settings, row, monkeypatch, tmp_path):
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
     _grabbed(settings, row, arr)
     arr.queue_records = [_queued()]
     sample = _candidate(f"{DL}/sample.mkv")
@@ -465,7 +472,7 @@ def test_a_sample_alone_is_not_the_episode(settings, row, monkeypatch, tmp_path)
 
 
 def test_a_download_still_running_is_left_alone(settings, row, monkeypatch):
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
     _grabbed(settings, row, arr)
     arr.queue_records = [_queued("downloading", "")]
     _judge(monkeypatch, True)
@@ -475,7 +482,7 @@ def test_a_download_still_running_is_left_alone(settings, row, monkeypatch):
 
 
 def test_one_the_arr_imported_itself_is_checked_after(settings, row, monkeypatch):
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
     _grabbed(settings, row, arr)
     arr.history["dl-1"] = [{"eventType": "downloadFolderImported",
                             "data": {"importedPath": row["path"]}}]
@@ -490,7 +497,7 @@ def test_a_worse_one_the_arr_imported_keeps_the_original(
         settings, row, monkeypatch):
     """The *arr removed the old file the moment the download finished. The
     copy is now the only one, and it stays."""
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
     _grabbed(settings, row, arr)
     copy = _bin_files(settings)[0]
     os.unlink(row["path"])                      # what the *arr's import did
@@ -509,7 +516,7 @@ def test_a_worse_one_the_arr_imported_keeps_the_original(
 
 
 def test_a_failed_download_leaves_the_original(settings, row, monkeypatch):
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
     _grabbed(settings, row, arr)
     arr.history["dl-1"] = [{"eventType": "downloadFailed"}]
     replace.advance(settings, lambda source: arr)
@@ -518,7 +525,7 @@ def test_a_failed_download_leaves_the_original(settings, row, monkeypatch):
 
 
 def test_a_grab_that_vanishes_is_given_up_after_a_grace(settings, row):
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
     _grabbed(settings, row, arr)
     replace.advance(settings, lambda source: arr)
     assert db.q1("SELECT state FROM replacements")["state"] == "grabbed"
@@ -540,7 +547,7 @@ def test_an_empty_queue_after_an_arr_restart_vanishes_nothing(
     """Live, 2026-12-19: Sonarr's queue read empty minutes after a restart,
     and finished downloads waiting for their check were closed as vanished.
     Missing on one pass and back on the next is not gone."""
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
     _grabbed(settings, row, arr)
     db.ex("UPDATE replacements SET grabbed=?",
           (time.time() - replace.VANISH_GRACE_SECONDS - 60,))
@@ -565,7 +572,7 @@ def test_an_empty_queue_after_an_arr_restart_vanishes_nothing(
 def test_a_verdict_in_the_history_needs_no_second_read(settings, row):
     """Waiting is only for an absence nobody has explained. A failure the
     *arr recorded is a failure on the first read."""
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
     _grabbed(settings, row, arr)
     db.ex("UPDATE replacements SET grabbed=?",
           (time.time() - replace.VANISH_GRACE_SECONDS - 60,))
@@ -575,7 +582,7 @@ def test_a_verdict_in_the_history_needs_no_second_read(settings, row):
 
 
 def test_a_stuck_download_expires(settings, row):
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
     _grabbed(settings, row, arr)
     arr.queue_records = [_queued("downloading", "")]
     db.ex("UPDATE replacements SET grabbed=?",
@@ -586,7 +593,7 @@ def test_a_stuck_download_expires(settings, row):
 
 
 def test_a_failed_manual_import_is_recorded(settings, row, monkeypatch, tmp_path):
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
     _grabbed(settings, row, arr)
     arr.queue_records = [_queued()]
     arr.candidates = [_candidate(f"{DL}/ep.mkv")]
@@ -665,7 +672,7 @@ def test_judge_refuses_what_will_not_open(settings, monkeypatch):
 
 def test_intake_leaves_our_grab_to_the_replacement_pass(settings, row):
     from unfuckarr import intake
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
     _grabbed(settings, row, arr)
     item = intake.normalise(_queued("importBlocked", "something unrecognised"),
                             "sonarr", [])
@@ -674,7 +681,7 @@ def test_intake_leaves_our_grab_to_the_replacement_pass(settings, row):
 
 
 def test_a_finished_grab_is_no_longer_ours(settings, row):
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
     _grabbed(settings, row, arr)
     db.ex("UPDATE replacements SET state='rejected'")
     assert not replace.owns("sonarr", "dl-1")
@@ -705,7 +712,7 @@ def test_a_held_copy_outlives_the_size_limit_and_the_sweep(settings, row):
     """While the download is open the copy may be all there is: the *arr can
     import our grab by itself and remove the original at any moment."""
     from unfuckarr import recycle
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
     rec = _grabbed(settings, row, arr)
     bin_ = settings.policy.recycle_bin_path
     db.ex("UPDATE recycle SET deleted=? WHERE id=?",
@@ -722,7 +729,7 @@ def test_a_held_copy_outlives_the_size_limit_and_the_sweep(settings, row):
 def test_a_manual_import_that_never_takes_is_thrown_back(
         settings, row, monkeypatch, tmp_path):
     """Left open, the row would block the episode for good."""
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
     _grabbed(settings, row, arr)
     arr.queue_records = [_queued()]
     arr.candidates = [_candidate(f"{DL}/ep.mkv")]
@@ -745,7 +752,7 @@ def test_the_librarys_own_file_is_never_taken_for_the_download(
         settings, row, monkeypatch):
     """Live, 2026-11-03: asked with a series id, Sonarr listed the series'
     folder, and the file being replaced was in it with the right episode."""
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
     _grabbed(settings, row, arr)
     arr.queue_records = [_queued()]
     arr.candidates = [_candidate(row["path"]), _candidate(f"{DL}/ep.mkv")]
@@ -766,7 +773,7 @@ def test_the_librarys_own_file_is_never_taken_for_the_download(
 
 def test_a_held_download_with_no_path_waits(settings, row, monkeypatch):
     """Nothing to tell its files from the library's by, so it is not judged."""
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
     _grabbed(settings, row, arr)
     arr.queue_records = [_queued(output="")]
     arr.candidates = [_candidate(f"{DL}/ep.mkv")]
@@ -790,7 +797,7 @@ def test_candidates_are_asked_for_by_download_alone(monkeypatch):
 def test_a_download_left_pending_as_no_upgrade_is_held(settings, row, monkeypatch):
     """Sonarr 4.0.20, live: BattleBots S06E02 stayed `importPending` with the
     refusal as a warning, and never became `importBlocked`."""
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
     _grabbed(settings, row, arr)
     arr.queue_records = [_queued(
         "importPending", "Not an upgrade for existing episode file(s). Existing "
@@ -805,7 +812,7 @@ def test_a_pending_download_the_arr_cannot_see_is_not_judged(
         settings, row, monkeypatch):
     """Its manual-import list is empty because the *arr cannot reach the
     file, not because the download is: throwing it back would be wrong."""
-    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
     _grabbed(settings, row, arr)
     arr.queue_records = [_queued(
         "importPending", f"No files found are eligible for import in {DL}")]
@@ -813,3 +820,37 @@ def test_a_pending_download_the_arr_cannot_see_is_not_judged(
     replace.advance(settings, lambda source: arr)
     assert seen == [] and arr.removed == []
     assert db.q1("SELECT state FROM replacements")["state"] == "grabbed"
+
+
+def test_a_release_for_another_episode_is_not_grabbed(settings, row):
+    """The number matches, and the title is the episode before."""
+    arr = FakeArr([release("HIGNFY.S49E07.Clare.Balding.1080p.WEB.h264", 1.2),
+                   release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    out = _remediator(settings, arr).apply(
+        row, reencoded(), None, Decision("replace", "x"))
+    assert out["ok"] and "none of 2 releases" in out["message"]
+    assert arr.grabbed == [] and _bin_files(settings) == []
+
+
+def test_an_episode_with_no_title_is_not_searched(settings, row):
+    arr = FakeArr([release("HIGNFY.S49E07.1080p.WEB.h264", 1.2)])
+    arr.episode_list = [{"id": 67221, "title": "Episode 7"}]
+    out = _remediator(settings, arr).apply(
+        row, reencoded(), None, Decision("replace", "x"))
+    assert out["ok"] and "no title" in out["message"]
+    assert arr.grabbed == [] and arr.searches == 0
+    # The cooldown starts, so it does not take a slot in every scan.
+    assert db.q1("SELECT last_research FROM files WHERE path=?",
+                 (row["path"],))["last_research"] > 0
+
+
+def test_unreadable_titles_grab_nothing(settings, row):
+    from unfuckarr.clients.arr import ArrError
+    arr = FakeArr([release("HIGNFY.S49E07.Jo.Brand.1080p.WEB.h264", 1.2)])
+
+    def down(series_id):
+        raise ArrError("sonarr is down")
+    arr.episodes = down
+    out = _remediator(settings, arr).apply(
+        row, reencoded(), None, Decision("replace", "x"))
+    assert not out["ok"] and arr.grabbed == []

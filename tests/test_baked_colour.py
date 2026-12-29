@@ -329,14 +329,15 @@ def test_a_colour_grab_records_no_bitrate_to_beat(settings, baked_row):
     """So that `judge` asks of the download what was asked of the release:
     its colour, not twice the picture."""
     arr = FakeArr([
-        release("Star.Trek.Strange.New.Worlds.S04E09.DV.2160p.WEB.H265-CAKES", 9.0, 2160),
-        release("Star.Trek.Strange.New.Worlds.S04E09.HDR.2160p.WEB.h265-ETHEL", 6.0, 2160),
+        release("Star.Trek.Strange.New.Worlds.S04E09.Terrarium.DV.2160p.WEB.H265-CAKES", 9.0, 2160),
+        release("Star.Trek.Strange.New.Worlds.S04E09.Terrarium.HDR.2160p.WEB.h265-ETHEL", 6.0, 2160),
     ])
+    arr.episode_list = [{"id": 88001, "title": "Terrarium"}]
     out = _remediator(settings, arr).apply(
         baked_row, baked_result(), None,
         Decision("replace", "x", [colour.BAKED]))
     assert out["ok"] and "for its colour" in out["message"], out
-    assert arr.grabbed == [("Star.Trek.Strange.New.Worlds.S04E09.HDR.2160p.WEB.h265-ETHEL", 4)]
+    assert arr.grabbed == [("Star.Trek.Strange.New.Worlds.S04E09.Terrarium.HDR.2160p.WEB.h265-ETHEL", 4)]
     rec = db.q1("SELECT * FROM replacements")
     assert rec["old_mbps"] is None and rec["old_tier"] == 2160
     assert os.path.exists(baked_row["path"]) and arr.deleted == []
@@ -344,8 +345,9 @@ def test_a_colour_grab_records_no_bitrate_to_beat(settings, baked_row):
 
 def test_the_ui_s_replace_button_replaces_for_colour_too(settings, baked_row):
     """A forced decision carries no findings; the check says what it is."""
-    arr = FakeArr([release("Star.Trek.Strange.New.Worlds.S04E09.HDR.2160p.WEB.h265-ETHEL",
+    arr = FakeArr([release("Star.Trek.Strange.New.Worlds.S04E09.Terrarium.HDR.2160p.WEB.h265-ETHEL",
                            6.0, 2160)])
+    arr.episode_list = [{"id": 88001, "title": "Terrarium"}]
     out = _remediator(settings, arr).apply(
         baked_row, baked_result(), None,
         Decision("replace", "replace requested from the web UI", force=True))
@@ -354,8 +356,9 @@ def test_the_ui_s_replace_button_replaces_for_colour_too(settings, baked_row):
 
 
 def test_none_found_says_why_in_colour_terms(settings, baked_row):
-    arr = FakeArr([release("Star.Trek.Strange.New.Worlds.S04E09.DV.2160p.WEB.H265-CAKES",
+    arr = FakeArr([release("Star.Trek.Strange.New.Worlds.S04E09.Terrarium.DV.2160p.WEB.H265-CAKES",
                            9.0, 2160)])
+    arr.episode_list = [{"id": 88001, "title": "Terrarium"}]
     out = _remediator(settings, arr).apply(
         baked_row, baked_result(), None, Decision("replace", "x", [colour.BAKED]))
     assert out["ok"] and "without Dolby Vision profile 5" in out["message"]

@@ -206,6 +206,9 @@ is refused and nothing is grabbed. With **Heavily re-encoded files** set to *rep
 runs the search itself and overrules only the "you already have this" refusals. It picks the
 smallest release that is clearly better: twice the detail once the codec is allowed for (1.5 Mbps
 of x264 is no improvement on 0.7 Mbps of HEVC), no lower a resolution, and the same episodes.
+A TV release also has to give the episode's title, because release groups number some shows
+differently from TheTVDB and the number alone can be another episode. One that gives no title is
+refused, and an episode Sonarr knows only as "Episode 7" is left as it is.
 Then it grabs it. Before the grab it keeps a hard-linked copy of the old file in its recycle
 bin, because the *arr may import the new one by itself and remove the old file with no bin of its
 own. With the recycle bin off, nothing is grabbed. When the download arrives it is opened and

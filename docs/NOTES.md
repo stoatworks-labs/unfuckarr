@@ -2690,3 +2690,21 @@ image tagged `unfuckarr-makemkv:rollback-2026-12-19-0614c23`. Backup at
 `/mnt/user/appdata/.unfk-backups/pre-vanish-confirm-2026-12-19/` (integrity ok, 19,379 files, 204
 replacements, plus `config.json`, the recreate script and `docker inspect`). The Upstart Crow S02E06
 shrink was cancelled at 28% before the stop and restarted by the worker afterwards.
+
+## 2026-12-29: replacements that were another episode
+
+`replace` trusted the episode number. For American Dad, Family Guy and 8 Out of 10 Cats, many
+releases use a different numbering (Disney+'s, the broadcaster's), so files for S04E01–16 landed in
+S05E01–16 and so on. Most came from a bulk run driven through `replace.start` by hand that day; at
+least eight came from the ordinary scans of the weeks before. Each passed `judge` (same length,
+better bitrate), which discarded the copy of the original. All but one were replaced by title
+the same day; 8 Out of 10 Cats S20E10 has no correct release and is missing.
+
+**The change** is invariant 34: `episode_titles`, asked by `choose`. Replayed over the live
+`replacements` table it refuses all 39 rows known to be wrong and accepts none of them. What it
+costs: releases with no title (193 rows, mostly 8 Out of 10 Cats and Bob's Burgers, whose titles
+releases never carry) and alternative titles ("Bar Mitzvah Hustle").
+
+Seen the same day and **not** changed: a file shrunk to under 1 Mbps at VMAF 92 is flagged
+`very_low_bitrate` and replaced again; `choose` does not look at language, and OldT releases put
+Czech audio first with nothing in the name.

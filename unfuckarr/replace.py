@@ -11,7 +11,9 @@ So this does the part the *arr will not. It runs the same interactive search
 the *arr's UI runs, reads the releases *and* the reasons each was refused,
 and overrules only the refusals that say "you already have this quality".
 Anything refused for another reason — wrong episode, no seeders, blocklisted,
-a language the profile does not want — stays refused. Of what is left it grabs
+a language the profile does not want — stays refused, and so does an episode
+release that does not give the episode's title (`episode_titles`), because its
+number may follow another numbering. Of what is left it grabs
 the smallest release that is clearly better, judged on bitrate per pixel
 rather than on the quality name, because the quality name is what got the
 library here: "HDTV-1080p" says nothing about whether the release is 4 Mbps
@@ -48,7 +50,7 @@ import time
 from collections import Counter
 from typing import Any, Callable
 
-from . import db, intake, recycle
+from . import db, episode_titles, intake, recycle
 from .checks import colour as colour_checks
 from .clients.arr import ArrClient, ArrError
 from .config import Settings
@@ -206,7 +208,9 @@ def _refusals(release: dict[str, Any]) -> list[str]:
 def choose(releases: list[dict[str, Any]], current: dict[str, Any], *,
            episode_count: int = 1, sonarr: bool = True,
            tried: set[str] | None = None,
-           colour: bool = False) -> tuple[dict[str, Any] | None, Counter]:
+           colour: bool = False,
+           titles: tuple[list[str], list[str]] | None = None,
+           ) -> tuple[dict[str, Any] | None, Counter]:
     """The release to grab, or None — and why each of the others was not.
 
     Pure, for the same reason `remediation.decide` is. ``current`` is
@@ -225,6 +229,11 @@ def choose(releases: list[dict[str, Any]], current: dict[str, Any], *,
     the gain is not asked for; a title that names Dolby Vision with no HDR
     fallback is refused instead, because that is profile 5 again. The floor
     and the resolution still apply: a heavily re-encoded copy is no cure.
+
+    ``titles`` is what the *arr calls the episodes in the file, and what it
+    calls the rest of the series. A release has to name the first and not the
+    second (invariant 34): its number alone may follow another numbering.
+    `start` always passes it for a Sonarr file.
     """
     tried = tried or set()
     skipped: Counter = Counter()
@@ -255,6 +264,11 @@ def choose(releases: list[dict[str, Any]], current: dict[str, Any], *,
             if len(eps) != episode_count:
                 skipped["covers a different number of episodes"] += 1
                 continue
+            if titles is not None:
+                wrong = episode_titles.mismatch(title, *titles)
+                if wrong is not None:
+                    skipped[wrong] += 1
+                    continue
         quality = ((r.get("quality") or {}).get("quality") or {})
         resolution = int(quality.get("resolution") or 0)
         if not resolution:
@@ -369,6 +383,17 @@ def _tried(key: str) -> set[str]:
 
 # -- starting one ------------------------------------------------------------
 
+def _titles(client: ArrClient, parent: int,
+            eps: list[int]) -> tuple[list[str], list[str]]:
+    """The titles of the episodes in the file, and of the rest of the series.
+
+    An id Sonarr no longer has gives an empty title, which is not checkable.
+    """
+    names = {int(e["id"]): e.get("title") or "" for e in client.episodes(parent)}
+    return ([names.get(i, "") for i in eps],
+            [t for i, t in names.items() if i not in eps])
+
+
 def start(row: dict[str, Any], info: MediaInfo | None, client: ArrClient,
           s: Settings, colour: bool = False) -> dict[str, Any]:
     """Search, choose, keep a copy, grab. Returns the job's outcome.
@@ -401,6 +426,23 @@ def start(row: dict[str, Any], info: MediaInfo | None, client: ArrClient,
     parent = int(row["arr_parent_id"])
     eps = episode_ids(row)
     sonarr = row.get("source") == "sonarr"
+    titles = None
+    if sonarr:
+        try:
+            titles = _titles(client, parent, eps)
+        except ArrError as exc:
+            db.log("arr_search_failed", "error", path, str(exc))
+            return {"ok": False, "message": f"could not read the episode titles: {exc}"}
+        if not episode_titles.checkable(*titles):
+            # Nothing a search returned could be accepted, so none is spent on
+            # it. The cooldown still starts, or this file would take one of
+            # the scan's few slots every time.
+            db.ex("UPDATE files SET last_research=? WHERE path=?",
+                  (time.time(), path))
+            message = (f"not searched: {episode_titles.NO_TITLE}, and the number "
+                       "alone can be another episode's")
+            db.log("replacement_none_found", "info", path, message)
+            return {"ok": True, "message": message}
     try:
         releases = client.releases(parent, eps)
     except ArrError as exc:
@@ -416,7 +458,8 @@ def start(row: dict[str, Any], info: MediaInfo | None, client: ArrClient,
           (now, path))
 
     choice, skipped = choose(releases, current, episode_count=max(1, len(eps)),
-                             sonarr=sonarr, tried=_tried(key), colour=colour)
+                             sonarr=sonarr, tried=_tried(key), colour=colour,
+                             titles=titles)
     if choice is None:
         message = (f"none of {len(releases)} releases is clearly better than "
                    f"{current['mbps']:.2f} Mbps {current['codec']} at "

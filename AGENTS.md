@@ -599,6 +599,24 @@ Break any of these and the failure is quiet and expensive.
 
     `arr_id` is not touched; the next enumeration brings the new one.
 
+34. **A replacement release has to name the episode it replaces.** Matching the number is not
+    enough: releases follow Disney+'s, the DVD's or the broadcaster's numbering, and Sonarr maps
+    them to TheTVDB's, up to a season off. Live, 2026-12-29, more than thirty American Dad,
+    Family Guy and 8 Out of 10 Cats slots were found holding another episode. Nothing in `judge` can see
+    that: the episodes run the same length, so the wrong one passes, and passing discards the
+    held copy of the right one.
+
+    `episode_titles.mismatch` is the check, pure, called from `choose` with the *arr's titles
+    for the wanted episodes and for the rest of the series. A Sonarr release that gives no
+    title, or another episode's, is refused, and `start` passes the titles every time, for a
+    colour replacement too. An episode with only a placeholder ("Episode 7") or a title it shares
+    has nothing to check, so it is **not searched at all**, though its cooldown starts. It fails
+    towards refusing: a right release under an alternative title is lost, and that costs
+    nothing but the replacement. Do not loosen it to accept title-less releases for "shows
+    whose numbering agrees"; which shows those are is what nobody knew.
+
+    It covers `replace` only. `research` and `redownload` leave the choice to the *arr.
+
 ## Traps found the hard way
 
 - **The recycle bin's size is what is on disk, not `SUM(size)` from the table.** The two disagree,
