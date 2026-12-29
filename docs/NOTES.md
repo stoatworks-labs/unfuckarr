@@ -2725,3 +2725,8 @@ only while the dependencies and the base are unchanged. Keep that rollback tag: 
 from episode titles with a language in them, which `start` passes in to be left out. That count
 is worth knowing by itself: about 1,480 TV files came from releases named as foreign or
 multi-language. Nothing here acts on files already in the library.
+
+**Deployed 2026-12-29 evening.** `unfk` runs **`bb6015a`**, again as `/app` over
+`rollback-2026-12-29-a1046b8`. For American Dad S03E06 it now picks the plain English playWEB release
+where the build before chose `GERMAN.DL`. Rollback tag `rollback-2026-12-29-c8b2fdd` (title check, no
+language check); backup `/mnt/user/appdata/.unfk-backups/pre-language-check-2026-12-29/`.
