@@ -248,7 +248,16 @@ CREATE TABLE IF NOT EXISTS recycle (
 
 
 def connect() -> sqlite3.Connection:
+    # Each thread keeps its own connection, opened on the DB_PATH of the time.
+    # A thread can outlive a change of DB_PATH: since anyio 4.17 a test's
+    # request can run on a worker thread still holding the previous test's
+    # connection, and reset_for_tests can only close the connection of the
+    # thread that calls it. So a connection on any other path is dropped here
+    # and reopened on the current one.
     conn = getattr(_local, "conn", None)
+    if conn is not None and getattr(_local, "path", None) != DB_PATH:
+        conn.close()
+        conn = None
     if conn is None:
         DB_DIR.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(DB_PATH, timeout=30, check_same_thread=False)
@@ -257,6 +266,7 @@ def connect() -> sqlite3.Connection:
         conn.execute("PRAGMA synchronous=NORMAL")
         conn.execute("PRAGMA busy_timeout=30000")
         _local.conn = conn
+        _local.path = DB_PATH
     return conn
 
 
