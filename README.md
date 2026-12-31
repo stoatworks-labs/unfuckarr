@@ -501,7 +501,7 @@ Image tags:
 
 | Tag | Means | Architectures |
 |---|---|---|
-| `latest`, `1.6.0`, `1.6` | the newest release | amd64 + arm64 |
+| `latest`, `1.7.0`, `1.7` | the newest release | amd64 + arm64 |
 | `edge` | current `main` | amd64 only |
 | `sha-abc1234` | one specific commit | amd64 (arm64 too, on releases) |
 
